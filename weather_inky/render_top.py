@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw
 from weather_inky.icons import (
     draw_alert_glyph,
     draw_moon_phase,
+    draw_snowflake,
     draw_wind_arrow,
     load_weather_art,
 )
@@ -17,6 +18,7 @@ from weather_inky.palette import (
     AMBER,
     BLACK,
     BLUE,
+    DARK_BLUE,
     DARK_GRAY,
     GREEN,
     HEIGHT,
@@ -143,28 +145,35 @@ def render_top_bar(
         draw.text((30, TOP_BAR_H // 2), fitted, font=font_bold, fill=fg, anchor="lm")
         return
 
-    # Calm header bar (no active alerts)
-    draw.rectangle((0, 0, WIDTH - 1, TOP_BAR_H - 1), fill=WHITE)
-    draw.line((0, TOP_BAR_H - 1, WIDTH - 1, TOP_BAR_H - 1), fill=BLACK, width=1)
+    # Calm header bar (no active alerts): rich royal blue bar with crisp white text.
+    draw.rectangle((0, 0, WIDTH - 1, TOP_BAR_H - 1), fill=BLUE)
+    draw.line((0, TOP_BAR_H - 1, WIDTH - 1, TOP_BAR_H - 1), fill=DARK_BLUE, width=1)
 
     loc = snapshot.get("location") or {}
     site_name = str(loc.get("name") or "Weather")
     elev = fmt_elev(loc.get("elevation"), units)
     left_title = f"{site_name} · {elev}" if elev else site_name
-    draw.text((8, TOP_BAR_H // 2), left_title, font=font_bold, fill=BLACK, anchor="lm")
+    draw.text((8, TOP_BAR_H // 2), left_title, font=font_bold, fill=WHITE, anchor="lm")
 
     # Right side: Updated time (source diagnostics live on Mode C to keep the header calm).
     right_x = WIDTH - 8
-    st_fill = RED if (is_stale or offline) else BLACK
-    st_prefix = "" if (is_stale or offline) else "Updated "
-    full_st = f"{st_prefix}{status_str}"
-    draw.text(
-        (right_x, TOP_BAR_H // 2),
-        full_st,
-        font=font_small if (is_stale or offline) else font_reg,
-        fill=st_fill,
-        anchor="rm",
-    )
+    if is_stale or offline:
+        sb = draw.textbbox((0, 0), status_str, font=font_small)
+        sw = (sb[2] - sb[0]) + 10
+        draw.rectangle((right_x - sw, 3, right_x, TOP_BAR_H - 4), fill=YELLOW, outline=BLACK, width=1)
+        draw.text((right_x - sw // 2, TOP_BAR_H // 2), status_str, font=font_small, fill=BLACK, anchor="mm")
+    else:
+        draw.text((right_x, TOP_BAR_H // 2), f"Updated {status_str}", font=font_small, fill=WHITE, anchor="rm")
+
+
+def _hero_frame_color(base_icon: str, is_night: bool) -> tuple[int, int, int]:
+    if base_icon == "storm":
+        return RED
+    if is_night:
+        return DARK_BLUE
+    if base_icon in ("clear", "partly-cloudy"):
+        return AMBER
+    return BLUE
 
 
 def _draw_hero_card(
@@ -172,6 +181,9 @@ def _draw_hero_card(
     snapshot: dict[str, Any],
     *,
     units: str,
+    art_color_boost: float = 1.35,
+    art_contrast: float = 1.12,
+    art_night_shadow_lift: float = 0.15,
 ) -> None:
     """Draw the 238x178 (4:3) current conditions artwork hero card."""
     x0, y0 = 8, TOP_HALF_Y
@@ -181,13 +193,20 @@ def _draw_hero_card(
     night = is_currently_night(snapshot)
     rain_mm = ((cur.get("rain") or {}).get("value")) or 0.0
     base = wmo_to_icon_base(cur.get("weather_code"), 0.0, float(rain_mm))
-    art = load_weather_art(f"{base}-{'night' if night else 'day'}", (w, h))
+    art = load_weather_art(
+        f"{base}-{'night' if night else 'day'}",
+        (w, h),
+        color_boost=art_color_boost,
+        contrast=art_contrast,
+        night_shadow_lift=art_night_shadow_lift,
+    )
     img.paste(art, (x0, y0))
 
     draw = ImageDraw.Draw(img)
-    draw.rectangle((x0, y0, x0 + w - 1, y0 + h - 1), outline=BLACK, width=1)
+    frame_color = _hero_frame_color(base, night)
+    draw.rectangle((x0, y0, x0 + w - 1, y0 + h - 1), outline=frame_color, width=2)
 
-    # Top-left: condition description with dark pill backdrop for crisp legibility on bright clouds.
+    # Top-left: condition description with deep-navy pill backdrop for vivid contrast.
     desc = str(cur.get("weather_description") or wmo_short_label(cur.get("weather_code")))
     font_desc = load_font(14, bold=True)
     font_tag = load_font(11, bold=True)
@@ -197,26 +216,27 @@ def _draw_hero_card(
     if src_tag:
         tb = draw.textbbox((0, 0), src_tag, font=font_tag)
         tag_w = (tb[2] - tb[0]) + 10
-        draw.rectangle((x0 + w - tag_w - 6, y0 + 6, x0 + w - 6, y0 + 23), fill=BLACK)
+        draw.rectangle((x0 + w - tag_w - 6, y0 + 6, x0 + w - 6, y0 + 23), fill=DARK_BLUE)
         draw.text((x0 + w - 6 - tag_w // 2, y0 + 14), src_tag, font=font_tag, fill=WHITE, anchor="mm")
 
     max_desc_w = w - tag_w - 22
     desc_fit = truncate_text(draw, desc, font_desc, max_desc_w)
     db = draw.textbbox((0, 0), desc_fit, font=font_desc)
     dw = (db[2] - db[0]) + 10
-    draw.rectangle((x0 + 6, y0 + 6, x0 + 6 + dw, y0 + 25), fill=BLACK)
+    draw.rectangle((x0 + 6, y0 + 6, x0 + 6 + dw, y0 + 25), fill=DARK_BLUE)
     draw.text((x0 + 11, y0 + 15), desc_fit, font=font_desc, fill=WHITE, anchor="lm")
 
-    # Bottom scrim for crisp temperature + feels-like readout over any background art.
-    scrim_y = y0 + h - 74
-    draw.rectangle((x0 + 1, scrim_y + 44, x0 + w - 2, y0 + h - 2), fill=BLACK)
+    # Bottom navy sub-bar with gold accent rule for crisp temperature + feels-like readout.
+    bar_top = y0 + h - 29
+    draw.rectangle((x0 + 2, bar_top, x0 + w - 3, y0 + h - 3), fill=DARK_BLUE)
+    draw.line((x0 + 2, bar_top, x0 + w - 3, bar_top), fill=YELLOW, width=1)
 
     temp_c = (cur.get("temperature") or {}).get("value")
     temp_str = fmt_temp(temp_c, units, digits=1)
     font_temp = load_font(40, bold=True)
     draw_outlined_text(
         draw,
-        (x0 + 10, y0 + h - 32),
+        (x0 + 10, bar_top - 3),
         temp_str,
         font=font_temp,
         fill=WHITE,
@@ -236,7 +256,7 @@ def _draw_hero_card(
     sub_str = " · ".join(sub_parts)
     font_sub = load_font(12, bold=True)
     sub_fit = truncate_text(draw, sub_str, font_sub, w - 16)
-    draw.text((x0 + 10, y0 + h - 16), sub_fit, font=font_sub, fill=WHITE, anchor="lm")
+    draw.text((x0 + 10, y0 + h - 15), sub_fit, font=font_sub, fill=WHITE, anchor="lm")
 
 
 def _wind_value_color(tier: str) -> tuple[int, int, int]:
@@ -284,9 +304,11 @@ def _draw_metric_tiles(
     if use_uv_swap:
         uv_val = cur.get("uv_index")
         rad = cur.get("shortwave_radiation")
+        uv_accent = RED if (uv_val is not None and uv_val >= 8) else (AMBER if (uv_val is not None and uv_val >= 6) else YELLOW)
         tile2 = {
             "kind": "text",
             "label": "UV & SOLAR",
+            "accent": uv_accent,
             "tag": "Meteo",
             "tag_bg": None,
             "value": f"UV {uv_val:.1f}" if uv_val is not None else "—",
@@ -303,8 +325,9 @@ def _draw_metric_tiles(
         else:
             snow_detail = "Observed snowpack"
         tile2 = {
-            "kind": "text",
+            "kind": "snow" if (snow_depth_m or 0) > 0 else "text",
             "label": "SNOW DEPTH",
+            "accent": BLUE,
             "tag": source_short_tag((cur.get("snow_depth") or {}).get("source")),
             "tag_bg": None,
             "value": fmt_snow_depth(snow_depth_m, units),
@@ -318,6 +341,7 @@ def _draw_metric_tiles(
     tile3 = {
         "kind": "text",
         "label": "PRECIP TODAY",
+        "accent": BLUE,
         "tag": source_short_tag((cur.get("precip_today") or {}).get("source")),
         "tag_bg": None,
         "value": fmt_precip_mm(p_today, units),
@@ -335,26 +359,30 @@ def _draw_metric_tiles(
     tile4 = {
         "kind": "text",
         "label": "TONIGHT AURORA",
+        "accent": RED if kp_t == "storm" else GREEN,
         "tag": kp_label,
         "tag_bg": GREEN if kp_t in ("g1", "storm") else None,
         "value": f"Kp {kp_val:.1f}" if kp_val is not None else "—",
-        "value_color": kp_color,
+        "value_color": kp_color if kp_val is not None else BLACK,
         "detail": kp_detail,
     }
 
     # 5. Air Quality
     aqi_val = aq.get("us_aqi")
     aq_label, aq_t = aqi_tier(aqi_val)
-    aq_color = RED if aq_t == "bad" else (AMBER if aq_t == "warn" else BLACK)
+    aq_color = RED if aq_t == "bad" else (AMBER if aq_t == "warn" else GREEN)
+    aq_accent = RED if aq_t == "bad" else (YELLOW if aq_t == "warn" else GREEN)
     aq_tag_bg = RED if aq_t == "bad" else (YELLOW if aq_t == "warn" else None)
     pm25 = aq.get("pm2_5")
     tile5 = {
         "kind": "text",
         "label": "AIR QUALITY",
+        "accent": aq_accent,
         "tag": aq_label,
         "tag_bg": aq_tag_bg,
+        "tag_color": GREEN if aq_t == "good" else BLACK,
         "value": f"AQI {round(aqi_val)}" if aqi_val is not None else "—",
-        "value_color": aq_color,
+        "value_color": aq_color if aqi_val is not None else BLACK,
         "detail": f"PM2.5 {pm25:.1f} µg/m³" if pm25 is not None else "",
     }
 
@@ -372,6 +400,7 @@ def _draw_metric_tiles(
     tile6 = {
         "kind": "moon",
         "label": "MOON PHASE",
+        "accent": YELLOW,
         "tag": f"{round(moon_pct)}% lit" if moon_pct is not None else "",
         "tag_bg": None,
         "value": moon_name,
@@ -379,10 +408,18 @@ def _draw_metric_tiles(
         "detail": moon_detail,
     }
 
+    wind_accent = {
+        "strong": RED,
+        "windy": ORANGE,
+        "gusty": AMBER,
+        "breezy": YELLOW,
+    }.get(w_tier, BLUE)
+
     tiles = [
         {
             "kind": "wind",
             "label": "WIND / GUSTS",
+            "accent": wind_accent,
             "tag": source_short_tag(wind.get("source")),
             "tag_bg": None,
             "value": f"{w_speed}{w_dir}",
@@ -415,9 +452,11 @@ def _draw_metric_tiles(
         x = grid_x + col * (tile_w + gap)
         y = grid_y + row * (tile_h + gap)
         draw.rectangle((x, y, x + tile_w - 1, y + tile_h - 1), fill=WHITE, outline=BLACK, width=1)
+        # Vibrant 4px Spectra-6 top accent bar per metric category
+        draw.rectangle((x + 1, y + 1, x + tile_w - 2, y + 4), fill=t.get("accent", BLUE))
 
         # Top row: label left + quiet tag right (pure BLACK for razor-sharp e-ink text)
-        draw.text((x + 7, y + 6), t["label"], font=font_label, fill=BLACK, anchor="la")
+        draw.text((x + 7, y + 8), t["label"], font=font_label, fill=BLACK, anchor="la")
         tag = t.get("tag") or ""
         if tag:
             tb = draw.textbbox((0, 0), tag, font=font_tag)
@@ -425,17 +464,21 @@ def _draw_metric_tiles(
             tag_bg = t.get("tag_bg")
             if tag_bg is not None:
                 fg_t = WHITE if tag_bg in (RED, GREEN, BLUE) else BLACK
-                draw.rectangle((x + tile_w - tw - 12, y + 4, x + tile_w - 5, y + 18), fill=tag_bg)
-                draw.text((x + tile_w - 8, y + 11), tag, font=font_tag, fill=fg_t, anchor="rm")
+                draw.rectangle((x + tile_w - tw - 12, y + 6, x + tile_w - 5, y + 20), fill=tag_bg)
+                draw.text((x + tile_w - 8, y + 13), tag, font=font_tag, fill=fg_t, anchor="rm")
             else:
-                draw.text((x + tile_w - 7, y + 6), tag, font=font_tag, fill=BLACK, anchor="ra")
+                draw.text((x + tile_w - 7, y + 8), tag, font=font_tag, fill=t.get("tag_color", BLACK), anchor="ra")
 
         # Value row
-        val_y = y + 43
+        val_y = y + 45
         if t["kind"] == "wind" and t.get("direction") is not None:
             draw_wind_arrow(draw, x + 17, val_y, 20, t["direction"], color=BLUE)
             val_txt = truncate_text(draw, t["value"], font_val, tile_w - 38)
             draw.text((x + 31, val_y), val_txt, font=font_val, fill=t["value_color"], anchor="lm")
+        elif t["kind"] == "snow":
+            draw_snowflake(draw, x + 15, val_y, 7.5, color=BLUE, width=2)
+            val_txt = truncate_text(draw, t["value"], font_val, tile_w - 34)
+            draw.text((x + 28, val_y), val_txt, font=font_val, fill=t["value_color"], anchor="lm")
         elif t["kind"] == "moon":
             draw_moon_phase(draw, x + 21, val_y, 14, t.get("phase_days"))
             val_txt = truncate_text(draw, t["value"], font_val_sm, tile_w - 46)
@@ -446,7 +489,7 @@ def _draw_metric_tiles(
 
         # Detail row
         detail = truncate_text(draw, t.get("detail") or "", font_detail, tile_w - 14)
-        draw.text((x + 7, y + tile_h - 11), detail, font=font_detail, fill=BLACK, anchor="lm")
+        draw.text((x + 7, y + tile_h - 10), detail, font=font_detail, fill=BLACK, anchor="lm")
 
 
 def render_shared_top(
@@ -459,6 +502,9 @@ def render_shared_top(
     stale_minutes: int = 75,
     offline: bool = False,
     now_utc: datetime | None = None,
+    art_color_boost: float = 1.35,
+    art_contrast: float = 1.12,
+    art_night_shadow_lift: float = 0.15,
 ) -> None:
     """Render the shared top bar, current conditions hero, 6 tiles, and divider."""
     render_top_bar(
@@ -470,8 +516,15 @@ def render_shared_top(
         offline=offline,
         now_utc=now_utc,
     )
-    _draw_hero_card(img, snapshot, units=units)
+    _draw_hero_card(
+        img,
+        snapshot,
+        units=units,
+        art_color_boost=art_color_boost,
+        art_contrast=art_contrast,
+        art_night_shadow_lift=art_night_shadow_lift,
+    )
     _draw_metric_tiles(img, snapshot, units=units, smart_summer_uv=smart_summer_uv)
 
     draw = ImageDraw.Draw(img)
-    draw.line((8, DIVIDER_Y, WIDTH - 9, DIVIDER_Y), fill=BLACK, width=1)
+    draw.line((8, DIVIDER_Y, WIDTH - 9, DIVIDER_Y), fill=BLUE, width=2)

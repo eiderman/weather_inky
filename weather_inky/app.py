@@ -161,6 +161,9 @@ class WeatherInkyApp:
             stale_minutes=self.config.stale_minutes,
             offline=self.current_offline,
             now_utc=now,
+            art_color_boost=self.config.art_color_boost,
+            art_contrast=self.config.art_contrast,
+            art_night_shadow_lift=self.config.art_night_shadow_lift,
         )
 
         can_partial = (

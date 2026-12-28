@@ -158,8 +158,9 @@ def render_mode_c(
             cx = 10 + (idx % 2) * (card_w + 8)
             cy = sy + (idx // 2) * (card_h + 8)
             draw.rectangle((cx, cy, cx + card_w - 1, cy + card_h - 1), fill=WHITE, outline=BLACK, width=1)
-            draw.text((cx + 7, cy + 5), lbl.upper(), font=load_font(10, bold=True), fill=BLACK, anchor="la")
-            draw.text((cx + 7, cy + card_h // 2 + 1), val, font=font_val, fill=BLUE if idx < 2 else BLACK, anchor="lm")
+            draw.rectangle((cx + 1, cy + 1, cx + card_w - 2, cy + 4), fill=BLUE)
+            draw.text((cx + 7, cy + 7), lbl.upper(), font=load_font(10, bold=True), fill=BLACK, anchor="la")
+            draw.text((cx + 7, cy + card_h // 2 + 2), val, font=font_val, fill=BLUE if idx < 2 else BLACK, anchor="lm")
             draw.text(
                 (cx + 7, cy + card_h - 9),
                 truncate_text(draw, det, font_sm, card_w - 14),
@@ -186,9 +187,10 @@ def render_mode_c(
                 outline=border_c,
                 width=2 if hl else 1,
             )
+            draw.rectangle((mid_x + 8, ny, mid_x + 12, ny + card_h), fill=GREEN if hl else BLUE)
             kp_c = RED if card.kp_tier_key == "storm" else (GREEN if card.kp_tier_key in ("g1", "active") else BLACK)
             kp_txt = f"Kp {card.peak_kp:.1f} ({card.peak_time_str})" if card.peak_kp is not None else "No Kp"
-            draw.text((mid_x + 15, ny + 6), f"{card.title}  {card.window_str}", font=font_bold, fill=BLACK, anchor="la")
+            draw.text((mid_x + 18, ny + 6), f"{card.title}  {card.window_str}", font=font_bold, fill=BLACK, anchor="la")
             draw.text((mid_x + col_w, ny + 6), kp_txt, font=font_bold, fill=kp_c, anchor="ra")
 
             meta_parts = [card.kp_label]
@@ -197,8 +199,8 @@ def render_mode_c(
             if card.meteor_names:
                 meta_parts.append("★ " + ", ".join(card.meteor_names))
             draw.text(
-                (mid_x + 15, ny + card_h - 10),
-                truncate_text(draw, " · ".join(meta_parts), font_sm, col_w - 14),
+                (mid_x + 18, ny + card_h - 10),
+                truncate_text(draw, " · ".join(meta_parts), font_sm, col_w - 18),
                 font=font_sm,
                 fill=BLACK,
                 anchor="lm",

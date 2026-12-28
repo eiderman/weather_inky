@@ -70,7 +70,10 @@ class Config:
     auto_return_minutes: int = 0
     partial_mode_switch: bool = True
     stale_minutes: int = 75
-    saturation: float = 0.55
+    saturation: float = 0.85
+    art_color_boost: float = 1.35
+    art_contrast: float = 1.12
+    art_night_shadow_lift: float = 0.15
     rotation: int = 0
     refresh_on_start: bool = False
     http_timeout_seconds: int = 15
@@ -103,6 +106,12 @@ class Config:
             raise ConfigError(f"stale_minutes must be >= 1, got {self.stale_minutes}")
         if not (0.0 <= self.saturation <= 1.0):
             raise ConfigError(f"saturation must be between 0.0 and 1.0, got {self.saturation}")
+        if self.art_color_boost < 0.0:
+            raise ConfigError(f"art_color_boost must be >= 0.0, got {self.art_color_boost}")
+        if self.art_contrast < 0.0:
+            raise ConfigError(f"art_contrast must be >= 0.0, got {self.art_contrast}")
+        if not (0.0 <= self.art_night_shadow_lift <= 1.0):
+            raise ConfigError(f"art_night_shadow_lift must be between 0.0 and 1.0, got {self.art_night_shadow_lift}")
         if self.rotation not in VALID_ROTATIONS:
             raise ConfigError(f"rotation must be one of {VALID_ROTATIONS}, got {self.rotation}")
         if self.http_timeout_seconds < 1:
@@ -159,6 +168,9 @@ def load_config(
         "partial_mode_switch",
         "stale_minutes",
         "saturation",
+        "art_color_boost",
+        "art_contrast",
+        "art_night_shadow_lift",
         "rotation",
         "refresh_on_start",
         "http_timeout_seconds",

@@ -19,14 +19,14 @@ class Display(Protocol):
     @property
     def native_resolution(self) -> tuple[int, int]: ...
 
-    def show_image(self, image: Image.Image, *, saturation: float = 0.55) -> None: ...
+    def show_image(self, image: Image.Image, *, saturation: float = 0.85) -> None: ...
 
     def show_region(
         self,
         image: Image.Image,
         region: tuple[int, int, int, int],
         *,
-        saturation: float = 0.55,
+        saturation: float = 0.85,
     ) -> None: ...
 
 
@@ -88,7 +88,7 @@ class InkyDisplay:
         except TypeError:
             self._inky.set_image(prepared)
 
-    def show_image(self, image: Image.Image, *, saturation: float = 0.55) -> None:
+    def show_image(self, image: Image.Image, *, saturation: float = 0.85) -> None:
         """Perform a full-screen refresh."""
         if hasattr(self._inky, "reset_region"):
             self._inky.reset_region()
@@ -100,7 +100,7 @@ class InkyDisplay:
         image: Image.Image,
         region: tuple[int, int, int, int],
         *,
-        saturation: float = 0.55,
+        saturation: float = 0.85,
     ) -> None:
         """Perform a partial refresh of `(x, y, w, h)` when supported, resetting region afterward."""
         if not hasattr(self._inky, "set_region") or image.size != self.resolution:

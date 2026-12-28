@@ -25,12 +25,12 @@ DARK_GRAY = (64, 72, 82)
 MID_GRAY = (120, 128, 138)
 LIGHT_GRAY = (214, 220, 228)
 
-# Soft area tints designed to dither cleanly on Spectra 6.
-DAY_TINT = (255, 242, 186)
-NIGHT_TINT = (218, 224, 234)
-ALERT_HAZARD_TINT = (254, 220, 220)
-ALERT_ADVISORY_TINT = (255, 238, 178)
-ALERT_OPP_TINT = (214, 246, 222)
+# Soft area tints designed to dither cleanly and vibrantly on Spectra 6.
+DAY_TINT = (255, 236, 152)
+NIGHT_TINT = (206, 224, 248)
+ALERT_HAZARD_TINT = (254, 212, 212)
+ALERT_ADVISORY_TINT = (255, 234, 150)
+ALERT_OPP_TINT = (204, 244, 214)
 
 # Precip probability shades of blue (0..100%).
 PRECIP_NONE = WHITE

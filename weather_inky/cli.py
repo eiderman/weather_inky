@@ -159,6 +159,9 @@ def main(argv: list[str] | None = None) -> int:
                 stale_minutes=config.stale_minutes,
                 offline=result.offline,
                 now_utc=now_utc,
+                art_color_boost=config.art_color_boost,
+                art_contrast=config.art_contrast,
+                art_night_shadow_lift=config.art_night_shadow_lift,
             )
 
         if args.dither_preview:

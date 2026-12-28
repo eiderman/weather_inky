@@ -283,12 +283,13 @@ def render_mode_a_lower(
     head_y = DIVIDER_Y + 12
     font_head = load_font(14, bold=True)
     font_leg = load_font(11, bold=False)
-    draw.text((8, head_y), "Next 48 Hours", font=font_head, fill=BLACK, anchor="lm")
+    draw.rectangle((8, head_y - 7, 12, head_y + 7), fill=BLUE)
+    draw.text((17, head_y), "Next 48 Hours", font=font_head, fill=DARK_BLUE, anchor="lm")
 
     # Optional total snow/rain summary right next to title
     total_snow = sum(float(p.get("snowfall") or 0.0) for p in hourly)
     total_rain = sum(float(p.get("precipitation") or 0.0) for p in hourly if float(p.get("snowfall") or 0.0) == 0)
-    hx = 122
+    hx = 132
     if total_snow > 0:
         draw_snowflake(draw, hx + 5, head_y, 4.5, color=BLUE, width=1)
         st = f" {fmt_snowfall_mm(total_snow, units)} snow"

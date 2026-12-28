@@ -182,6 +182,22 @@ def _draw_compact_48h_bars(
     return axis_y + 14
 
 
+def _tile_frame_color(icon_name: str, opp_accent: str | None) -> tuple[tuple[int, int, int], int]:
+    if opp_accent == "red":
+        return (RED, 3)
+    if opp_accent == "green":
+        return (GREEN, 3)
+    if opp_accent == "blue":
+        return (BLUE, 3)
+    if icon_name.startswith("storm"):
+        return (RED, 2)
+    if icon_name.endswith("-night"):
+        return (DARK_BLUE, 2)
+    if icon_name.startswith(("clear", "partly-cloudy")):
+        return (AMBER, 2)
+    return (BLUE, 2)
+
+
 def _draw_forecast_tile(
     img: Image.Image,
     *,
@@ -196,21 +212,24 @@ def _draw_forecast_tile(
     gust_tier: str = "calm",
     opp_accent: str | None = None,
     opp_pill: str | None = None,
+    art_color_boost: float = 1.35,
+    art_contrast: float = 1.12,
+    art_night_shadow_lift: float = 0.15,
 ) -> None:
     """Draw a single compact Day or Night visual tile with no word description."""
-    art = load_weather_art(icon_name, (w, h))
+    art = load_weather_art(
+        icon_name,
+        (w, h),
+        color_boost=art_color_boost,
+        contrast=art_contrast,
+        night_shadow_lift=art_night_shadow_lift,
+    )
     img.paste(art, (x, y))
     draw = ImageDraw.Draw(img)
 
-    # Border: bold colored frame on Aurora/Meteor opportunity nights, crisp 1px black otherwise.
-    if opp_accent == "red":
-        draw.rectangle((x, y, x + w - 1, y + h - 1), outline=RED, width=3)
-    elif opp_accent == "green":
-        draw.rectangle((x, y, x + w - 1, y + h - 1), outline=GREEN, width=3)
-    elif opp_accent == "blue":
-        draw.rectangle((x, y, x + w - 1, y + h - 1), outline=BLUE, width=3)
-    else:
-        draw.rectangle((x, y, x + w - 1, y + h - 1), outline=BLACK, width=1)
+    # Color-coded frame around every artwork tile (thicker on Aurora/Meteor nights).
+    frame_c, frame_w = _tile_frame_color(icon_name, opp_accent)
+    draw.rectangle((x, y, x + w - 1, y + h - 1), outline=frame_c, width=frame_w)
 
     # Top-right badge: Opportunity pill > Snow pill > Rain pill
     font_pill = load_font(11, bold=True)
@@ -260,6 +279,9 @@ def render_mode_b_lower(
     *,
     units: str = "imperial",
     forecast_days: int = 6,
+    art_color_boost: float = 1.35,
+    art_contrast: float = 1.12,
+    art_night_shadow_lift: float = 0.15,
 ) -> None:
     """Render Mode B's lower half: 3-bar 48h strip + visual multi-day Day/Night tiles."""
     draw = ImageDraw.Draw(img)
@@ -309,13 +331,17 @@ def render_mode_b_lower(
 
     for idx, d in enumerate(days):
         cx = start_x + idx * (col_w + gap_x)
-        # Column header: "Today Dec 28" / "Tue Dec 29"
+        # Column header: colorful Blue pill for Today, blue weekday + black date for subsequent days
         hdr_label = d.label
         hdr_date = f" {d.month_day}" if d.month_day and col_w >= 115 else ""
-        draw.text((cx + 2, header_y + 7), hdr_label, font=font_day, fill=BLACK, anchor="lm")
-        if hdr_date:
-            lb = draw.textbbox((0, 0), hdr_label, font=font_day)
-            draw.text((cx + 2 + (lb[2] - lb[0]), header_y + 7), hdr_date, font=font_date, fill=BLACK, anchor="lm")
+        if idx == 0:
+            draw.rectangle((cx, header_y, cx + col_w - 1, header_y + header_h - 2), fill=BLUE)
+            draw.text((cx + 5, header_y + 7), f"{hdr_label}{hdr_date}", font=font_day, fill=WHITE, anchor="lm")
+        else:
+            draw.text((cx + 2, header_y + 7), hdr_label, font=font_day, fill=DARK_BLUE, anchor="lm")
+            if hdr_date:
+                lb = draw.textbbox((0, 0), hdr_label, font=font_day)
+                draw.text((cx + 2 + (lb[2] - lb[0]), header_y + 7), hdr_date, font=font_date, fill=BLACK, anchor="lm")
 
         # Day tile
         day_snow = fmt_snowfall_mm(d.day_snow_mm, units)
@@ -332,6 +358,9 @@ def render_mode_b_lower(
             snow_str=day_snow,
             rain_str=day_rain,
             gust_tier=day_gust_tier,
+            art_color_boost=art_color_boost,
+            art_contrast=art_contrast,
+            art_night_shadow_lift=art_night_shadow_lift,
         )
 
         # Night tile
@@ -353,4 +382,7 @@ def render_mode_b_lower(
             rain_str=night_rain,
             opp_accent=d.night_opp_accent,
             opp_pill=d.night_opp_pill,
+            art_color_boost=art_color_boost,
+            art_contrast=art_contrast,
+            art_night_shadow_lift=art_night_shadow_lift,
         )

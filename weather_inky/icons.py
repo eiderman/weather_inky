@@ -5,24 +5,60 @@ from __future__ import annotations
 from functools import lru_cache
 import math
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageDraw, ImageEnhance, ImageOps
 
-from weather_inky.palette import BLACK, BLUE, RED, WHITE, YELLOW
+from weather_inky.palette import BLACK, BLUE, DARK_BLUE, RED, WHITE, YELLOW
 
 ASSETS_DIR = Path(__file__).resolve().parent / "assets" / "icons"
 
 
-@lru_cache(maxsize=64)
-def load_weather_art(icon_name: str, size: tuple[int, int]) -> Image.Image:
-    """Load and aspect-fit a copied engraving icon JPEG to `size`."""
+def _enhance_art(
+    img: Image.Image,
+    *,
+    is_night: bool,
+    color_boost: float,
+    contrast: float,
+    night_shadow_lift: float,
+) -> Image.Image:
+    """Boost artwork colour, contrast, and night-blue shadows for vivid Spectra 6 e-ink."""
+    out = img
+    if is_night and night_shadow_lift > 0.0:
+        k = night_shadow_lift
+        lut = [
+            min(255, round(255.0 * (x + 2.0 * k * x * ((1.0 - x) ** 3))))
+            for x in (i / 255.0 for i in range(256))
+        ]
+        out = out.point(lut * 3)
+    if contrast != 1.0:
+        out = ImageEnhance.Contrast(out).enhance(contrast)
+    if color_boost != 1.0:
+        out = ImageEnhance.Color(out).enhance(color_boost)
+    return out
+
+
+@lru_cache(maxsize=96)
+def load_weather_art(
+    icon_name: str,
+    size: tuple[int, int],
+    *,
+    color_boost: float = 1.35,
+    contrast: float = 1.12,
+    night_shadow_lift: float = 0.15,
+) -> Image.Image:
+    """Load, aspect-fit, and colour-enhance a copied engraving icon JPEG for Spectra 6."""
     path = ASSETS_DIR / f"{icon_name}.jpg"
     if not path.is_file():
         path = ASSETS_DIR / "cloudy-day.jpg"
     with Image.open(path) as img:
         rgb = img.convert("RGB")
-        if rgb.size == size:
-            return rgb.copy()
-        return ImageOps.fit(rgb, size, method=Image.Resampling.LANCZOS)
+        fitted = rgb.copy() if rgb.size == size else ImageOps.fit(rgb, size, method=Image.Resampling.LANCZOS)
+        return _enhance_art(
+            fitted,
+            is_night=icon_name.endswith("-night") or "aurora-night" in icon_name or "meteor-night" in icon_name,
+            color_boost=color_boost,
+            contrast=contrast,
+            night_shadow_lift=night_shadow_lift,
+        )
 
 
 def draw_wind_arrow(
@@ -72,11 +108,11 @@ def draw_moon_phase(
     p = (((phase_days or 0.0) % cycle) + cycle) % cycle
     f = p / cycle
 
-    # Dark navy disc with thin gold/black rim.
+    # Vivid royal-navy disc with crisp blue/black rim so the gold moon pops on e-ink.
     outer_r = radius + 1
     draw.ellipse(
         (cx - outer_r, cy - outer_r, cx + outer_r, cy + outer_r),
-        fill=(18, 30, 56),
+        fill=DARK_BLUE,
         outline=BLACK,
         width=1,
     )
@@ -84,7 +120,7 @@ def draw_moon_phase(
     if p < 1.0 or p >= 27.0:
         return  # New Moon
 
-    gold = (242, 206, 56)
+    gold = YELLOW
     if 13.0 <= p <= 15.0:
         draw.ellipse(
             (cx - radius + 1, cy - radius + 1, cx + radius - 1, cy + radius - 1),

@@ -26,6 +26,9 @@ def render_weather(
     stale_minutes: int = 75,
     offline: bool = False,
     now_utc: datetime | None = None,
+    art_color_boost: float = 1.35,
+    art_contrast: float = 1.12,
+    art_night_shadow_lift: float = 0.15,
 ) -> Image.Image:
     """Render an 800x480 RGB image for the requested display mode ('A', 'B', or 'C')."""
     mode_up = mode.upper()
@@ -51,10 +54,21 @@ def render_weather(
         stale_minutes=stale_minutes,
         offline=offline,
         now_utc=now_utc,
+        art_color_boost=art_color_boost,
+        art_contrast=art_contrast,
+        art_night_shadow_lift=art_night_shadow_lift,
     )
 
     if mode_up == "B":
-        render_mode_b_lower(img, snapshot, units=units, forecast_days=forecast_days)
+        render_mode_b_lower(
+            img,
+            snapshot,
+            units=units,
+            forecast_days=forecast_days,
+            art_color_boost=art_color_boost,
+            art_contrast=art_contrast,
+            art_night_shadow_lift=art_night_shadow_lift,
+        )
     else:
         render_mode_a_lower(img, snapshot, units=units)
 
