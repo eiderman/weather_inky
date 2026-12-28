@@ -12,15 +12,80 @@ from weather_inky.palette import BLACK, BLUE, DARK_BLUE, RED, WHITE, YELLOW
 ASSETS_DIR = Path(__file__).resolve().parent / "assets" / "icons"
 
 
+_DAY_CLOUDY_ICONS = frozenset({"cloudy-day"})
+_DAY_PRECIP_OVERCAST_ICONS = frozenset({"snow-day", "rain-day", "mix-day", "fog-day", "storm-day"})
+
+
+def _grade_day_overcast(img: Image.Image, *, mode: str, preserve_gold: bool = False) -> Image.Image:
+    """Grade neutral silver-gray daytime engravings into crisp, non-muddy Spectra 6 tones.
+
+    Spectra 6 has no native gray pigment, so neutral mid-gray skies dither into
+    washed-out salt-and-pepper noise. Mapping midtones into clean cool slate-blue
+    keeps white snowflakes/rain/clouds razor-sharp while staying much brighter
+    than the deep midnight-navy night icons.
+    """
+    rgb = img.convert("RGB")
+    w, h = rgb.size
+    src = rgb.load()
+    out = Image.new("RGB", (w, h))
+    dst = out.load()
+
+    for y in range(h):
+        for x in range(w):
+            r, g, b = src[x, y]
+            if preserve_gold and (r - b) > 35 and r > 120:
+                dst[x, y] = (min(255, int(r * 1.1)), min(255, int(g * 1.05)), max(0, int(b * 0.65)))
+                continue
+
+            lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
+            if mode == "cloudy":
+                if lum > 0.86:
+                    t = (lum - 0.86) / 0.14
+                    v = int(225 + 30 * t)
+                    dst[x, y] = (v, v, min(255, v + 4))
+                elif lum < 0.38:
+                    v = int((lum / 0.38) ** 1.3 * 75)
+                    dst[x, y] = (v, v, min(255, int(v * 1.25)))
+                else:
+                    u = (lum - 0.38) / 0.48
+                    dst[x, y] = (
+                        int(75 + u * 135),
+                        int(88 + u * 135),
+                        min(255, int(125 + u * 120)),
+                    )
+            else:
+                if lum > 0.82:
+                    t = (lum - 0.82) / 0.18
+                    v = int(235 + 20 * t)
+                    dst[x, y] = (v, v, 255)
+                elif lum < 0.35:
+                    v = int((lum / 0.35) ** 1.2 * 65)
+                    dst[x, y] = (v, v, min(255, int(v * 1.35)))
+                else:
+                    u = (lum - 0.35) / 0.47
+                    dst[x, y] = (
+                        int(68 + u * 88),
+                        int(102 + u * 92),
+                        min(255, int(172 + u * 78)),
+                    )
+    return out
+
+
 def _enhance_art(
     img: Image.Image,
     *,
-    is_night: bool,
+    icon_name: str,
     color_boost: float,
     contrast: float,
     night_shadow_lift: float,
 ) -> Image.Image:
-    """Boost artwork colour, contrast, and night-blue shadows for vivid Spectra 6 e-ink."""
+    """Boost artwork colour, contrast, and daytime/nighttime Spectra 6 separation."""
+    if icon_name in _DAY_CLOUDY_ICONS:
+        return _grade_day_overcast(img, mode="cloudy")
+    if icon_name in _DAY_PRECIP_OVERCAST_ICONS:
+        return _grade_day_overcast(img, mode="precip", preserve_gold=(icon_name == "storm-day"))
+
+    is_night = icon_name.endswith("-night") or "aurora-night" in icon_name or "meteor-night" in icon_name
     out = img
     if is_night and night_shadow_lift > 0.0:
         k = night_shadow_lift
@@ -48,13 +113,14 @@ def load_weather_art(
     """Load, aspect-fit, and colour-enhance a copied engraving icon JPEG for Spectra 6."""
     path = ASSETS_DIR / f"{icon_name}.jpg"
     if not path.is_file():
+        icon_name = "cloudy-day"
         path = ASSETS_DIR / "cloudy-day.jpg"
     with Image.open(path) as img:
         rgb = img.convert("RGB")
         fitted = rgb.copy() if rgb.size == size else ImageOps.fit(rgb, size, method=Image.Resampling.LANCZOS)
         return _enhance_art(
             fitted,
-            is_night=icon_name.endswith("-night") or "aurora-night" in icon_name or "meteor-night" in icon_name,
+            icon_name=icon_name,
             color_boost=color_boost,
             contrast=contrast,
             night_shadow_lift=night_shadow_lift,

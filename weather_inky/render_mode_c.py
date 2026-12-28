@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from PIL import Image, ImageDraw
+from PIL import Image
 
 from weather_inky.icons import draw_alert_glyph
 from weather_inky.palette import (
@@ -19,6 +19,7 @@ from weather_inky.palette import (
     RED,
     WHITE,
     WIDTH,
+    crisp_draw,
     load_font,
     truncate_text,
 )
@@ -44,7 +45,7 @@ def render_mode_c(
     now_utc: datetime | None = None,
 ) -> None:
     """Render Mode C full-screen detail view (Alerts + SNOTEL Snowpack + 3-Night Sky)."""
-    draw = ImageDraw.Draw(img)
+    draw = crisp_draw(img)
     draw.rectangle((0, 0, WIDTH - 1, HEIGHT - 1), fill=WHITE)
 
     render_top_bar(
@@ -63,8 +64,8 @@ def render_mode_c(
 
     font_sec = load_font(14, bold=True)
     font_bold = load_font(13, bold=True)
-    font_reg = load_font(12, bold=False)
-    font_sm = load_font(11, bold=False)
+    font_reg = load_font(13, bold=False)
+    font_sm = load_font(12, bold=False)
     font_val = load_font(20, bold=True)
 
     # 1. Active Alerts Summary (compact, up to 3 alerts)
@@ -159,7 +160,7 @@ def render_mode_c(
             cy = sy + (idx // 2) * (card_h + 8)
             draw.rectangle((cx, cy, cx + card_w - 1, cy + card_h - 1), fill=WHITE, outline=BLACK, width=1)
             draw.rectangle((cx + 1, cy + 1, cx + card_w - 2, cy + 4), fill=BLUE)
-            draw.text((cx + 7, cy + 7), lbl.upper(), font=load_font(10, bold=True), fill=BLACK, anchor="la")
+            draw.text((cx + 7, cy + 7), lbl.upper(), font=load_font(12, bold=True), fill=BLACK, anchor="la")
             draw.text((cx + 7, cy + card_h // 2 + 2), val, font=font_val, fill=BLUE if idx < 2 else BLACK, anchor="lm")
             draw.text(
                 (cx + 7, cy + card_h - 9),
@@ -251,7 +252,7 @@ def render_mode_c(
     draw.text(
         (WIDTH - 10, HEIGHT - 11),
         "D: Refresh now",
-        font=load_font(11, bold=True),
+        font=load_font(12, bold=True),
         fill=BLACK,
         anchor="rm",
     )

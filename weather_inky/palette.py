@@ -126,6 +126,18 @@ def truncate_text(
     return "…"
 
 
+def crisp_draw(image: Image.Image) -> ImageDraw.ImageDraw:
+    """Create an ImageDraw with 1-bit font rasterization to prevent e-ink text dithering.
+
+    Anti-aliased gray edges on small TrueType fonts turn into speckled rainbow
+    noise under Spectra 6 Floyd-Steinberg dithering. `fontmode = "1"` keeps
+    every glyph pixel pure solid colour (black, blue, red, green, white).
+    """
+    draw = ImageDraw.Draw(image)
+    draw.fontmode = "1"
+    return draw
+
+
 def draw_outlined_text(
     draw: ImageDraw.ImageDraw,
     xy: tuple[float, float],

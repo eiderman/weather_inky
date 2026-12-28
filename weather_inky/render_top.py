@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from PIL import Image, ImageDraw
+from PIL import Image
 
 from weather_inky.icons import (
     draw_alert_glyph,
@@ -27,6 +27,7 @@ from weather_inky.palette import (
     WHITE,
     WIDTH,
     YELLOW,
+    crisp_draw,
     draw_outlined_text,
     load_font,
     truncate_text,
@@ -84,7 +85,7 @@ def render_top_bar(
     now_utc: datetime | None = None,
 ) -> None:
     """Draw either the narrow active-alert overlay or the calm header bar at y=0..26."""
-    draw = ImageDraw.Draw(img)
+    draw = crisp_draw(img)
     tz = snapshot_tz(snapshot)
     alerts = collect_alerts(snapshot)
 
@@ -99,9 +100,8 @@ def render_top_bar(
     else:
         status_str = time_str
 
-    font_bold = load_font(14, bold=True)
-    font_small = load_font(12, bold=True)
-    font_reg = load_font(12, bold=False)
+    font_bold = load_font(15, bold=True)
+    font_small = load_font(13, bold=True)
 
     if alerts:
         primary = alerts[0]
@@ -202,22 +202,22 @@ def _draw_hero_card(
     )
     img.paste(art, (x0, y0))
 
-    draw = ImageDraw.Draw(img)
+    draw = crisp_draw(img)
     frame_color = _hero_frame_color(base, night)
     draw.rectangle((x0, y0, x0 + w - 1, y0 + h - 1), outline=frame_color, width=2)
 
     # Top-left: condition description with deep-navy pill backdrop for vivid contrast.
     desc = str(cur.get("weather_description") or wmo_short_label(cur.get("weather_code")))
     font_desc = load_font(14, bold=True)
-    font_tag = load_font(11, bold=True)
+    font_tag = load_font(12, bold=True)
 
     src_tag = source_short_tag((cur.get("temperature") or {}).get("source"))
     tag_w = 0
     if src_tag:
         tb = draw.textbbox((0, 0), src_tag, font=font_tag)
         tag_w = (tb[2] - tb[0]) + 10
-        draw.rectangle((x0 + w - tag_w - 6, y0 + 6, x0 + w - 6, y0 + 23), fill=DARK_BLUE)
-        draw.text((x0 + w - 6 - tag_w // 2, y0 + 14), src_tag, font=font_tag, fill=WHITE, anchor="mm")
+        draw.rectangle((x0 + w - tag_w - 6, y0 + 6, x0 + w - 6, y0 + 24), fill=DARK_BLUE)
+        draw.text((x0 + w - 6 - tag_w // 2, y0 + 15), src_tag, font=font_tag, fill=WHITE, anchor="mm")
 
     max_desc_w = w - tag_w - 22
     desc_fit = truncate_text(draw, desc, font_desc, max_desc_w)
@@ -227,7 +227,7 @@ def _draw_hero_card(
     draw.text((x0 + 11, y0 + 15), desc_fit, font=font_desc, fill=WHITE, anchor="lm")
 
     # Bottom navy sub-bar with gold accent rule for crisp temperature + feels-like readout.
-    bar_top = y0 + h - 29
+    bar_top = y0 + h - 30
     draw.rectangle((x0 + 2, bar_top, x0 + w - 3, y0 + h - 3), fill=DARK_BLUE)
     draw.line((x0 + 2, bar_top, x0 + w - 3, bar_top), fill=YELLOW, width=1)
 
@@ -254,9 +254,9 @@ def _draw_hero_card(
     if dew is not None:
         sub_parts.append(f"Dew {fmt_temp(dew, units, digits=0)}")
     sub_str = " · ".join(sub_parts)
-    font_sub = load_font(12, bold=True)
-    sub_fit = truncate_text(draw, sub_str, font_sub, w - 16)
-    draw.text((x0 + 10, y0 + h - 15), sub_fit, font=font_sub, fill=WHITE, anchor="lm")
+    font_sub = load_font(13, bold=True)
+    sub_fit = truncate_text(draw, sub_str, font_sub, w - 14)
+    draw.text((x0 + 8, y0 + h - 15), sub_fit, font=font_sub, fill=WHITE, anchor="lm")
 
 
 def _wind_value_color(tier: str) -> tuple[int, int, int]:
@@ -276,7 +276,7 @@ def _draw_metric_tiles(
     smart_summer_uv: bool = True,
 ) -> None:
     """Draw the 3x2 grid of 6 metric tiles (175x86 px each) beside the hero."""
-    draw = ImageDraw.Draw(img)
+    draw = crisp_draw(img)
     tz = snapshot_tz(snapshot)
     cur = snapshot.get("current") or {}
     snowpack = snapshot.get("snowpack") or {}
@@ -440,11 +440,11 @@ def _draw_metric_tiles(
     tile_h = 86
     gap = 6
 
-    font_label = load_font(11, bold=True)
-    font_tag = load_font(10, bold=True)
+    font_label = load_font(12, bold=True)
+    font_tag = load_font(11, bold=True)
     font_val = load_font(22, bold=True)
     font_val_sm = load_font(16, bold=True)
-    font_detail = load_font(12, bold=False)
+    font_detail = load_font(13, bold=False)
 
     for idx, t in enumerate(tiles):
         col = idx % 3
@@ -455,7 +455,7 @@ def _draw_metric_tiles(
         # Vibrant 4px Spectra-6 top accent bar per metric category
         draw.rectangle((x + 1, y + 1, x + tile_w - 2, y + 4), fill=t.get("accent", BLUE))
 
-        # Top row: label left + quiet tag right (pure BLACK for razor-sharp e-ink text)
+        # Top row: label left + quiet tag right (1-bit crisp pure BLACK)
         draw.text((x + 7, y + 8), t["label"], font=font_label, fill=BLACK, anchor="la")
         tag = t.get("tag") or ""
         if tag:
@@ -464,13 +464,13 @@ def _draw_metric_tiles(
             tag_bg = t.get("tag_bg")
             if tag_bg is not None:
                 fg_t = WHITE if tag_bg in (RED, GREEN, BLUE) else BLACK
-                draw.rectangle((x + tile_w - tw - 12, y + 6, x + tile_w - 5, y + 20), fill=tag_bg)
+                draw.rectangle((x + tile_w - tw - 12, y + 6, x + tile_w - 5, y + 21), fill=tag_bg)
                 draw.text((x + tile_w - 8, y + 13), tag, font=font_tag, fill=fg_t, anchor="rm")
             else:
                 draw.text((x + tile_w - 7, y + 8), tag, font=font_tag, fill=t.get("tag_color", BLACK), anchor="ra")
 
         # Value row
-        val_y = y + 45
+        val_y = y + 46
         if t["kind"] == "wind" and t.get("direction") is not None:
             draw_wind_arrow(draw, x + 17, val_y, 20, t["direction"], color=BLUE)
             val_txt = truncate_text(draw, t["value"], font_val, tile_w - 38)
@@ -488,8 +488,8 @@ def _draw_metric_tiles(
             draw.text((x + 7, val_y), val_txt, font=font_val, fill=t.get("value_color", BLACK), anchor="lm")
 
         # Detail row
-        detail = truncate_text(draw, t.get("detail") or "", font_detail, tile_w - 14)
-        draw.text((x + 7, y + tile_h - 10), detail, font=font_detail, fill=BLACK, anchor="lm")
+        detail = truncate_text(draw, t.get("detail") or "", font_detail, tile_w - 12)
+        draw.text((x + 7, y + tile_h - 11), detail, font=font_detail, fill=BLACK, anchor="lm")
 
 
 def render_shared_top(
@@ -526,5 +526,5 @@ def render_shared_top(
     )
     _draw_metric_tiles(img, snapshot, units=units, smart_summer_uv=smart_summer_uv)
 
-    draw = ImageDraw.Draw(img)
+    draw = crisp_draw(img)
     draw.line((8, DIVIDER_Y, WIDTH - 9, DIVIDER_Y), fill=BLUE, width=2)

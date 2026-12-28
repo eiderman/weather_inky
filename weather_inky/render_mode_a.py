@@ -32,6 +32,7 @@ from weather_inky.palette import (
     WIDTH,
     WIND_COLORS,
     YELLOW,
+    crisp_draw,
     load_font,
     precip_prob_color,
 )
@@ -104,7 +105,7 @@ def draw_precip_prob_strip(
     show_snow_badge: bool = True,
 ) -> None:
     """Draw the collapsed precipitation probability bar in shades of blue (+ snow hatch)."""
-    font_lbl = load_font(11, bold=True)
+    font_lbl = load_font(12, bold=True)
     draw.text((PLOT_X0 - 5, y0 + height // 2), label, font=font_lbl, fill=BLACK, anchor="rm")
     draw.rectangle((PLOT_X0, y0, PLOT_X1, y0 + height), fill=WHITE, outline=BLACK, width=1)
 
@@ -157,7 +158,7 @@ def draw_precip_prob_strip(
         total_snow = sum(float(p.get("snowfall") or 0.0) for p in hourly)
         badge_txt = fmt_snowfall_mm(total_snow, units)
         if badge_txt:
-            f_badge = load_font(11, bold=True)
+            f_badge = load_font(12, bold=True)
             bb = draw.textbbox((0, 0), badge_txt, font=f_badge)
             bw = (bb[2] - bb[0]) + 18
             bx = int(round(x_of(times[max_snow_idx]))) - bw // 2
@@ -178,7 +179,7 @@ def draw_gust_strip(
     label: str = "Gusts",
 ) -> None:
     """Draw the NWS wind-gust color ribbon."""
-    font_lbl = load_font(11, bold=True)
+    font_lbl = load_font(12, bold=True)
     draw.text((PLOT_X0 - 5, y0 + height // 2), label, font=font_lbl, fill=BLACK, anchor="rm")
     draw.rectangle((PLOT_X0, y0, PLOT_X1, y0 + height), fill=WHITE, outline=BLACK, width=1)
 
@@ -211,8 +212,8 @@ def draw_time_axis(
     day_at_midnight: bool = False,
 ) -> None:
     """Draw 6-hour local time ticks (`12a` or weekday name at midnight, `6a`, `12p`, `6p`)."""
-    font_tick = load_font(11, bold=False)
-    font_day = load_font(11, bold=True)
+    font_tick = load_font(12, bold=True)
+    font_day = load_font(12, bold=True)
     last_x = -999.0
     for dt in times:
         local = dt.astimezone(tz)
@@ -250,7 +251,7 @@ def render_mode_a_lower(
     units: str = "imperial",
 ) -> None:
     """Render Mode A's lower half (y=213..480): 48h temperature graph + precip & gust bars."""
-    draw = ImageDraw.Draw(img)
+    draw = crisp_draw(img)
     draw.rectangle((0, DIVIDER_Y + 1, WIDTH - 1, HEIGHT - 1), fill=WHITE)
 
     tz = snapshot_tz(snapshot)
@@ -281,22 +282,22 @@ def render_mode_a_lower(
 
     # Section Header + Legend (y=216..234)
     head_y = DIVIDER_Y + 12
-    font_head = load_font(14, bold=True)
-    font_leg = load_font(11, bold=False)
+    font_head = load_font(15, bold=True)
+    font_leg = load_font(12, bold=True)
     draw.rectangle((8, head_y - 7, 12, head_y + 7), fill=BLUE)
     draw.text((17, head_y), "Next 48 Hours", font=font_head, fill=DARK_BLUE, anchor="lm")
 
     # Optional total snow/rain summary right next to title
     total_snow = sum(float(p.get("snowfall") or 0.0) for p in hourly)
     total_rain = sum(float(p.get("precipitation") or 0.0) for p in hourly if float(p.get("snowfall") or 0.0) == 0)
-    hx = 132
+    hx = 138
     if total_snow > 0:
-        draw_snowflake(draw, hx + 5, head_y, 4.5, color=BLUE, width=1)
+        draw_snowflake(draw, hx + 5, head_y, 5.0, color=BLUE, width=2)
         st = f" {fmt_snowfall_mm(total_snow, units)} snow"
-        draw.text((hx + 11, head_y), st, font=load_font(12, bold=True), fill=DARK_BLUE, anchor="lm")
+        draw.text((hx + 12, head_y), st, font=load_font(13, bold=True), fill=DARK_BLUE, anchor="lm")
     elif total_rain >= 0.5:
         rt = f"Rain {fmt_precip_mm(total_rain, units)}"
-        draw.text((hx, head_y), rt, font=load_font(12, bold=True), fill=BLUE, anchor="lm")
+        draw.text((hx, head_y), rt, font=load_font(13, bold=True), fill=BLUE, anchor="lm")
 
     # Compact legend on the right
     lx = PLOT_X1
@@ -334,13 +335,13 @@ def render_mode_a_lower(
     # Geometry for Temperature Plot + Collapsed Precip + Gust Ribbon
     astro_y = DIVIDER_Y + 29
     plot_y0 = DIVIDER_Y + 40     # 252
-    plot_h = 146
-    plot_y1 = plot_y0 + plot_h   # 398
-    precip_y0 = plot_y1 + 6      # 404
-    precip_h = 18                # 404..422
-    gust_y0 = precip_y0 + precip_h + 4  # 426
-    gust_h = 12                  # 426..438
-    axis_y = gust_y0 + gust_h + 4       # 442
+    plot_h = 154
+    plot_y1 = plot_y0 + plot_h   # 406
+    precip_y0 = plot_y1 + 6      # 412
+    precip_h = 20                # 412..432
+    gust_y0 = precip_y0 + precip_h + 5  # 437
+    gust_h = 14                  # 437..451
+    axis_y = gust_y0 + gust_h + 5       # 456..474
 
     # Compute temperature range
     temps = [temp_in_units(p.get("temperature"), units) for p in hourly]
@@ -387,7 +388,7 @@ def render_mode_a_lower(
         draw_sun_marker(draw, sx, astro_y, is_sunrise=(kind == "sunrise"))
 
     # 4. Horizontal gridlines & Y-axis labels
-    font_axis = load_font(11, bold=False)
+    font_axis = load_font(12, bold=True)
     y_ticks = 4
     for i in range(y_ticks + 1):
         val = y_min + (y_span * i) / y_ticks
@@ -407,11 +408,11 @@ def render_mode_a_lower(
     if y_min < freeze_val < y_max:
         fy = y_of(freeze_val)
         draw_dashed_line(draw, [(PLOT_X0, fy), (PLOT_X1, fy)], fill=BLUE, width=2, dash=6, gap=4)
-        draw.text((PLOT_X1 - 4, fy - 2), f"{int(freeze_val)}°", font=load_font(10, bold=True), fill=BLUE, anchor="rb")
+        draw.text((PLOT_X1 - 4, fy - 2), f"{int(freeze_val)}°", font=load_font(12, bold=True), fill=BLUE, anchor="rb")
 
     # 6. Midnight day dividers + day labels
     prev_dk = times[0].astimezone(tz).strftime("%Y-%m-%d")
-    font_day = load_font(11, bold=True)
+    font_day = load_font(12, bold=True)
     for dt in times[1:]:
         local = dt.astimezone(tz)
         dk = local.strftime("%Y-%m-%d")
@@ -432,7 +433,7 @@ def render_mode_a_lower(
         draw.line(temp_pts, fill=RED, width=3, joint="curve")
 
     # 8. Per-day High / Low markers & crisp labels
-    font_ext = load_font(12, bold=True)
+    font_ext = load_font(13, bold=True)
     for ext in compute_hourly_day_extremes(hourly, tz, units=units, min_hours=6):
         max_v = temps[ext.max_idx]
         if max_v is not None:
@@ -484,13 +485,3 @@ def render_mode_a_lower(
         label="Gusts",
     )
     draw_time_axis(draw, hourly, times, x_of, tz, y_text=axis_y, tick_top=gust_y0 + gust_h)
-
-    # Quiet wind/precip legend along bottom edge (pure BLACK for crisp e-ink legibility)
-    leg_y = HEIGHT - 10
-    draw.text(
-        (PLOT_X0, leg_y),
-        "Precip: light 15% · med 40% · dark 70%+ (hatched = snow)   |   Gusts: yel 15 · amb 20 · org 25 · red 35+ mph",
-        font=load_font(10, bold=False),
-        fill=BLACK,
-        anchor="lm",
-    )

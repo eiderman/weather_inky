@@ -5,9 +5,9 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from PIL import Image, ImageDraw
+from PIL import Image
 
-from weather_inky.palette import BLACK, DARK_GRAY, HEIGHT, RED, WHITE, WIDTH, load_font, truncate_text
+from weather_inky.palette import BLACK, DARK_GRAY, HEIGHT, RED, WHITE, WIDTH, crisp_draw, load_font, truncate_text
 from weather_inky.render_mode_a import render_mode_a_lower
 from weather_inky.render_mode_b import render_mode_b_lower
 from weather_inky.render_mode_c import render_mode_c
@@ -78,7 +78,7 @@ def render_weather(
 def render_error_screen(message: str, source: str) -> Image.Image:
     """Render a clear fallback screen when no weather snapshot or cache is available."""
     img = Image.new("RGB", (WIDTH, HEIGHT), WHITE)
-    draw = ImageDraw.Draw(img)
+    draw = crisp_draw(img)
     draw.rectangle((0, 0, WIDTH - 1, 32), fill=RED)
     draw.text((12, 16), "WEATHER DATA UNAVAILABLE", font=load_font(16, bold=True), fill=WHITE, anchor="lm")
 

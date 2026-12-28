@@ -22,6 +22,7 @@ from weather_inky.palette import (
     RED,
     WHITE,
     WIDTH,
+    crisp_draw,
     draw_outlined_text,
     load_font,
 )
@@ -90,7 +91,7 @@ def _draw_compact_48h_bars(
         return PLOT_X0 + ((dt - t_min).total_seconds() / t_span) * PLOT_W
 
     # Bar 1: Yellow (day) / Grey (night) shading + warning overlay + High/Low temps
-    draw.text((PLOT_X0 - 5, bar1_y0 + bar1_h // 2), "48h", font=load_font(11, bold=True), fill=BLACK, anchor="rm")
+    draw.text((PLOT_X0 - 5, bar1_y0 + bar1_h // 2), "48h", font=load_font(12, bold=True), fill=BLACK, anchor="rm")
     for seg_start, seg_end, is_day in build_day_night_segments(snapshot, t_min, t_max):
         sx0 = max(PLOT_X0, int(round(x_of(seg_start))))
         sx1 = min(PLOT_X1, int(round(x_of(seg_end))))
@@ -225,14 +226,14 @@ def _draw_forecast_tile(
         night_shadow_lift=art_night_shadow_lift,
     )
     img.paste(art, (x, y))
-    draw = ImageDraw.Draw(img)
+    draw = crisp_draw(img)
 
     # Color-coded frame around every artwork tile (thicker on Aurora/Meteor nights).
     frame_c, frame_w = _tile_frame_color(icon_name, opp_accent)
     draw.rectangle((x, y, x + w - 1, y + h - 1), outline=frame_c, width=frame_w)
 
     # Top-right badge: Opportunity pill > Snow pill > Rain pill
-    font_pill = load_font(11, bold=True)
+    font_pill = load_font(12, bold=True)
     if opp_pill:
         p_bg = RED if opp_accent == "red" else (GREEN if opp_accent == "green" else BLUE)
         pb = draw.textbbox((0, 0), opp_pill, font=font_pill)
@@ -284,7 +285,7 @@ def render_mode_b_lower(
     art_night_shadow_lift: float = 0.15,
 ) -> None:
     """Render Mode B's lower half: 3-bar 48h strip + visual multi-day Day/Night tiles."""
-    draw = ImageDraw.Draw(img)
+    draw = crisp_draw(img)
     draw.rectangle((0, DIVIDER_Y + 1, WIDTH - 1, HEIGHT - 1), fill=WHITE)
 
     next_y = _draw_compact_48h_bars(draw, snapshot, units=units)
@@ -326,8 +327,8 @@ def render_mode_b_lower(
     total_row_w = col_w * n_days + gap_x * max(n_days - 1, 0)
     start_x = (WIDTH - total_row_w) // 2
 
-    font_day = load_font(12, bold=True)
-    font_date = load_font(11, bold=False)
+    font_day = load_font(13, bold=True)
+    font_date = load_font(12, bold=False)
 
     for idx, d in enumerate(days):
         cx = start_x + idx * (col_w + gap_x)
