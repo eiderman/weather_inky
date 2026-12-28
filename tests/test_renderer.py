@@ -1,0 +1,261 @@
+"""Tests for snapshot parsing, alert prioritization, and rendering contracts."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+import unittest
+
+from weather_inky.palette import HEIGHT, WIDTH, simulate_spectra6
+from weather_inky.render_top import DIVIDER_Y
+from weather_inky.renderer import render_error_screen, render_weather
+from weather_inky.snapshot import (
+    build_day_night_segments,
+    build_forecast_days,
+    collect_alerts,
+    compute_hourly_day_extremes,
+    snapshot_tz,
+)
+
+
+def make_fixture_snapshot(*, with_alerts: bool = False, summer: bool = False) -> dict:
+    base_dt = datetime(2026, 12, 28, 21, 0, tzinfo=timezone.utc)
+    hourly = []
+    for i in range(48):
+        dt = base_dt + timedelta(hours=i)
+        temp = (22.0 if summer else -2.0) + 3.0 * ((i % 24) - 12) / 12.0
+        hourly.append(
+            {
+                "time_utc": dt.isoformat().replace("+00:00", "Z"),
+                "temperature": temp,
+                "apparent_temperature": temp - 3.0,
+                "precipitation": 0.0 if summer else (1.5 if 20 <= i <= 26 else 0.0),
+                "snowfall": 0.0 if summer else (8.0 if 20 <= i <= 26 else 0.0),
+                "precipitation_probability": 5.0 if summer else (80.0 if 20 <= i <= 26 else 20.0),
+                "cloud_cover": 10.0,
+                "wind_speed": 4.0,
+                "wind_gusts": 12.0 if 14 <= i <= 18 else 5.0,
+                "weather_code": 0 if summer else (73 if 20 <= i <= 26 else 3),
+            }
+        )
+
+    daily = []
+    for d in range(7):
+        day_dt = datetime(2026, 12, 28, tzinfo=timezone.utc) + timedelta(days=d)
+        daily.append(
+            {
+                "date": day_dt.strftime("%Y-%m-%d"),
+                "weather_code": 0 if summer else 73,
+                "temperature_max": 28.0 if summer else 1.5,
+                "temperature_min": 12.0 if summer else -6.0,
+                "precipitation_sum": 0.0 if summer else 4.0,
+                "snowfall_sum": 0.0 if summer else 25.4,
+                "precipitation_probability_max": 10.0 if summer else 75.0,
+                "wind_gusts_max": 12.0,
+                "sunrise_utc": (day_dt + timedelta(hours=15, minutes=49)).isoformat().replace("+00:00", "Z"),
+                "sunset_utc": (day_dt + timedelta(hours=24, minutes=19)).isoformat().replace("+00:00", "Z"),
+            }
+        )
+
+    alerts = {"nws": [], "synthetic": []}
+    if with_alerts:
+        alerts = {
+            "nws": [
+                {
+                    "event": "Winter Storm Warning",
+                    "severity": "Severe",
+                    "category": "winter",
+                    "headline": "Heavy snow above 3500 ft",
+                    "onset_utc": (base_dt + timedelta(hours=2)).isoformat().replace("+00:00", "Z"),
+                    "expires_utc": (base_dt + timedelta(hours=14)).isoformat().replace("+00:00", "Z"),
+                    "zones": ["WAZ048", "WAZ522"],
+                },
+                {
+                    "event": "Red Flag Warning",
+                    "severity": "Extreme",
+                    "category": "fire",
+                    "headline": "Critical fire weather",
+                    "onset_utc": base_dt.isoformat().replace("+00:00", "Z"),
+                    "expires_utc": (base_dt + timedelta(hours=8)).isoformat().replace("+00:00", "Z"),
+                    "zones": ["WAZ048"],
+                },
+            ],
+            "synthetic": [
+                {
+                    "category": "aurora",
+                    "severity": "prime",
+                    "tone": "opportunity",
+                    "title": "Prime Aurora Viewing Opportunity",
+                    "summary": "Kp 6.3 under clear skies",
+                    "metrics": {"kp": 6.3, "g_scale": 2},
+                    "valid_from_utc": "2026-12-29T02:20:00Z",
+                    "valid_until_utc": "2026-12-29T13:50:00Z",
+                }
+            ],
+        }
+
+    return {
+        "meta": {"generated_at_utc": "2026-12-28T21:20:00Z", "cadence_minutes": 60},
+        "location": {
+            "name": "Old Blewett Pass",
+            "elevation": 1308.0,
+            "timezone": "America/Los_Angeles",
+        },
+        "alerts": alerts,
+        "current": {
+            "temperature": {"value": 24.0 if summer else -2.5, "source": "snotel", "is_fallback": False},
+            "apparent_temperature": {"value": 27.0 if summer else -6.1, "source": "open_meteo", "is_fallback": False},
+            "relative_humidity": 65.0,
+            "dew_point": 10.0 if summer else -4.8,
+            "weather_code": 0 if summer else 3,
+            "weather_description": "Clear" if summer else "Overcast",
+            "wind": {
+                "speed": 4.0,
+                "gusts": 8.0,
+                "direction": 21.0,
+                "direction_cardinal": "NNE",
+                "source": "open_meteo",
+                "is_fallback": True,
+            },
+            "snow_depth": {"value": 0.0 if summer else 0.559, "source": "snotel", "is_fallback": False},
+            "precip_today": {"value": 0.0, "source": "snotel", "is_fallback": False},
+            "precip_yesterday": {"value": 2.5, "source": "snotel", "is_fallback": False},
+            "rain": {"value": 0.0, "source": "snotel", "is_fallback": False},
+            "uv_index": 8.5 if summer else 0.6,
+            "shortwave_radiation": 780.0 if summer else 200.0,
+        },
+        "air_quality": {"us_aqi": 30.0, "pm2_5": 2.4},
+        "snowpack": {
+            "snotel_current": {
+                "station_triplet": "352:WA:SNTL",
+                "snow_depth": 0.0 if summer else 0.559,
+                "swe": 0.0 if summer else 116.8,
+                "water_year_precip": 315.0,
+            },
+            "deltas": {
+                "snow_depth_24h": -0.025,
+                "snow_depth_72h": -0.025,
+                "swe_24h": 0.0,
+                "swe_72h": 2.5,
+                "precip_24h": 0.0,
+                "precip_48h": 2.5,
+                "precip_72h": 10.2,
+            },
+            "historical_comparison": {
+                "snow_depth": {"median": 0.508, "percent_of_median": 110.0},
+                "precip": {"median": 345.4, "percent_of_median": 91.2},
+            },
+        },
+        "astronomy": {
+            "sun_moon": {
+                "sunrise_utc": "2026-12-28T15:49:00Z",
+                "sunset_utc": "2026-12-29T00:19:00Z",
+                "moonrise_utc": "2026-12-29T06:39:00Z",
+                "moon_phase_days": 19.5,
+                "moon_phase_name": "Waning Gibbous",
+                "moon_illumination_pct": 75.0,
+            },
+            "upcoming_darkness_windows": [
+                {"start_utc": "2026-12-29T02:20:00Z", "end_utc": "2026-12-29T13:50:00Z", "kind": "astronomical"},
+                {"start_utc": "2026-12-30T02:21:00Z", "end_utc": "2026-12-30T13:50:00Z", "kind": "astronomical"},
+            ],
+            "meteor_showers": [],
+        },
+        "aurora": {
+            "observed_kp": 1.67,
+            "kp_forecast": [
+                {"time_utc": "2026-12-29T03:00:00Z", "kp": 6.3 if with_alerts else 1.7, "in_darkness": True},
+                {"time_utc": "2026-12-30T03:00:00Z", "kp": 2.0, "in_darkness": True},
+            ],
+            "solar_wind": {"bz_gsm_nt": -4.2, "speed_kms": 520.0},
+            "ovation": {"overhead_probability": 15, "north_horizon_max_probability": 42},
+        },
+        "forecast": {
+            "open_meteo_hourly": hourly,
+            "open_meteo_daily": daily,
+        },
+        "source_status": {
+            "nws": {"status": "ok", "error": None},
+            "snotel": {"status": "ok", "error": None},
+            "cwop": {"status": "offline", "error": "No observations"},
+        },
+    }
+
+
+class SnapshotAndRendererTests(unittest.TestCase):
+    def test_alert_priority_orders_extreme_before_severe_before_opportunity(self) -> None:
+        snap = make_fixture_snapshot(with_alerts=True)
+        alerts = collect_alerts(snap)
+        self.assertEqual([a.title for a in alerts], [
+            "Red Flag Warning",
+            "Winter Storm Warning",
+            "Prime Aurora Viewing Opportunity",
+        ])
+
+    def test_day_night_segments_cover_range(self) -> None:
+        snap = make_fixture_snapshot()
+        t0 = datetime(2026, 12, 28, 21, 0, tzinfo=timezone.utc)
+        t1 = t0 + timedelta(hours=47)
+        segs = build_day_night_segments(snap, t0, t1)
+        self.assertGreaterEqual(len(segs), 3)
+        self.assertEqual(segs[0][0], t0)
+        self.assertEqual(segs[-1][1], t1)
+        for i in range(len(segs) - 1):
+            self.assertEqual(segs[i][1], segs[i + 1][0])
+            self.assertNotEqual(segs[i][2], segs[i + 1][2])
+
+    def test_aurora_opportunity_promotes_night_tile(self) -> None:
+        snap = make_fixture_snapshot(with_alerts=True)
+        tz = snapshot_tz(snap)
+        days = build_forecast_days(snap, tz, max_days=6)
+        self.assertEqual(len(days), 6)
+        self.assertEqual(days[0].night_icon, "aurora-night-red")
+        self.assertEqual(days[0].night_opp_accent, "red")
+
+    def test_hourly_extremes_pick_first_occurrence(self) -> None:
+        tz = snapshot_tz({"location": {"timezone": "America/Los_Angeles"}})
+        base = datetime(2026, 12, 29, 10, 0, tzinfo=timezone.utc)
+        hourly = [
+            {"time_utc": (base + timedelta(hours=i)).isoformat().replace("+00:00", "Z"), "temperature": 0.0}
+            for i in range(8)
+        ]
+        extremes = compute_hourly_day_extremes(hourly, tz, units="metric", min_hours=6)
+        self.assertEqual(len(extremes), 1)
+        self.assertEqual(extremes[0].min_idx, 0)
+        self.assertEqual(extremes[0].max_idx, 0)
+
+    def test_mode_a_and_b_share_pixel_identical_top_half(self) -> None:
+        now = datetime(2026, 12, 28, 21, 30, tzinfo=timezone.utc)
+        for with_alerts in (False, True):
+            snap = make_fixture_snapshot(with_alerts=with_alerts)
+            img_a = render_weather(snap, mode="A", now_utc=now)
+            img_b = render_weather(snap, mode="B", forecast_days=6, now_utc=now)
+            self.assertEqual(img_a.size, (WIDTH, HEIGHT))
+            self.assertEqual(img_b.size, (WIDTH, HEIGHT))
+            top_a = img_a.crop((0, 0, WIDTH, DIVIDER_Y)).tobytes()
+            top_b = img_b.crop((0, 0, WIDTH, DIVIDER_Y)).tobytes()
+            self.assertEqual(top_a, top_b, "Top half must match so A<->B partial refresh is exact")
+
+    def test_render_all_modes_and_variants(self) -> None:
+        now = datetime(2026, 12, 28, 21, 30, tzinfo=timezone.utc)
+        for snap in (
+            make_fixture_snapshot(with_alerts=False, summer=False),
+            make_fixture_snapshot(with_alerts=True, summer=False),
+            make_fixture_snapshot(with_alerts=False, summer=True),
+        ):
+            for mode in ("A", "B", "C"):
+                for days in (5, 6, 7):
+                    if mode != "B" and days != 6:
+                        continue
+                    img = render_weather(snap, mode=mode, forecast_days=days, now_utc=now)
+                    self.assertEqual(img.size, (WIDTH, HEIGHT))
+                    self.assertEqual(img.mode, "RGB")
+
+        dithered = simulate_spectra6(render_weather(make_fixture_snapshot(), mode="A", now_utc=now))
+        self.assertEqual(dithered.size, (WIDTH, HEIGHT))
+
+        err_img = render_error_screen("Connection timed out", "https://example.com/weather.json")
+        self.assertEqual(err_img.size, (WIDTH, HEIGHT))
+
+
+if __name__ == "__main__":
+    unittest.main()

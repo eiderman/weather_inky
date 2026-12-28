@@ -1,0 +1,14 @@
+[project]
+name = "weather-inky"
+version = "0.1.0"
+description = "Low-power Spectra 6 e-ink weather display for Pimoroni Inky Impression 7.3\""
+requires-python = ">=3.11"
+dependencies = [
+    "inky",
+    "gpiod",
+    "gpiodevice",
+    "pillow",
+]
+
+[project.scripts]
+weather-inky = "weather_inky.cli:main"

@@ -1,0 +1,18 @@
+[Unit]
+Description=Old Blewett Pass Inky Impression Weather Display
+After=local-fs.target network-online.target time-sync.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__USER__
+Group=__GROUP__
+SupplementaryGroups=gpio spi i2c
+WorkingDirectory=__REPO_DIR__
+ExecStart=__HOME__/.virtualenvs/pimoroni/bin/python -m weather_inky --config __HOME__/.config/weather_inky/config.toml
+Restart=on-failure
+RestartSec=15
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

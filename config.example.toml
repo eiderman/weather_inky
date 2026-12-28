@@ -1,0 +1,51 @@
+# weather_inky configuration
+# Copy to ~/.config/weather_inky/config.toml (or pass via --config).
+
+# Weather snapshot source: HTTPS URL or local file path.
+# Raw JSON URLs (raw.githubusercontent.com or GitHub Pages) work directly;
+# github.com/.../blob/... URLs are automatically converted to raw.githubusercontent.com.
+source = "https://raw.githubusercontent.com/eiderman/blewett_weather/main/weather.json"
+# Local file alternative (e.g. if weatherstation runs on the same Pi):
+# source = "~/blewett_weather/weather.json"
+
+# How often (in minutes) to check for a newer weather.json snapshot.
+# The e-ink screen only refreshes when the snapshot actually changes.
+poll_minutes = 15
+
+# Default display mode on first boot: "A" (48h chart), "B" (7-day + compact 48h), "C" (details).
+default_mode = "A"
+
+# Measurement units: "imperial" (°F, in, mph, ft) or "metric" (°C, cm/mm, m/s, m).
+units = "imperial"
+
+# Number of forecast days in Mode B (5, 6, or 7; default 6 gives crisp 120x90 4:3 tiles).
+forecast_days = 6
+
+# Automatically swap the Snow Depth tile to UV & Solar when snow depth is 0.
+smart_summer_uv = true
+
+# Optional minutes before Mode B/C automatically returns to Mode A (0 = stay on chosen mode).
+auto_return_minutes = 0
+
+# Use Spectra 6 partial refresh for the lower half when switching between Mode A and Mode B
+# on the same snapshot (faster, no top-half flash). Scheduled updates always full-refresh.
+partial_mode_switch = true
+
+# Minutes before a snapshot is marked STALE in the header/status bar.
+stale_minutes = 75
+
+# Colour palette saturation for Inky Spectra 6 quantization (0.0 to 1.0, default 0.55).
+saturation = 0.55
+
+# Display rotation in degrees clockwise: 0, 90, 180, or 270 (default 0).
+rotation = 0
+
+# Refresh immediately on daemon start even if the same snapshot is already displayed.
+refresh_on_start = false
+
+# HTTP fetch timeout in seconds.
+http_timeout_seconds = 15
+
+# Where to persist state and cached snapshot fallback across reboots/outages.
+# state_file = "~/.local/state/weather_inky/state.json"
+# cache_file = "~/.local/state/weather_inky/weather_cache.json"
