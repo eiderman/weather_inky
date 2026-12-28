@@ -1,6 +1,15 @@
 # weather_inky
 
-Low-power **Pimoroni Inky Impression 7.3" Spectra 6 (`800×480`)** weather display for Old Blewett Pass, driven by `weather.json` snapshots produced by [`weatherstation`](https://github.com/eiderman/weatherstation) and reusing the woodblock-engraving weather artwork from [`blewett_weather`](https://github.com/eiderman/blewett_weather).
+Low-power **Pimoroni Inky Impression 7.3" Spectra 6 (`800×480`)** weather display for **Old Blewett Pass, WA** (`4,290 ft`), driven by `weather.json` snapshots produced by [`weatherstation`](https://github.com/eiderman/weatherstation) and reusing the woodblock-engraving weather artwork from [`blewett_weather`](https://github.com/eiderman/blewett_weather).
+
+## Why
+
+Checking mountain weather shouldn't require unlocking a phone, and generic forecast apps miss elevation-adjusted snowpack, the `WAZ522`/`WAZ048` NWS border seam, wildfire smoke, and dark-hours aurora/meteor viewing windows. `weather_inky` turns a Raspberry Pi + 7.3" 6-color e-ink panel into an always-on, zero-glare glanceable weather instrument that:
+- Draws ~0% CPU while sleeping between checks and skips the ~20s e-ink flash whenever `weather.json` hasn't changed.
+- Uses hardware buttons to switch between compact 48-hour, multi-day, and SNOTEL/aurora detail views suited to e-ink resolution and refresh times.
+- Surfaces active hazards and viewing opportunities as a narrow top banner meant to flag when to open the full [`blewett_weather`](https://eiderman.github.io/blewett_weather/) dashboard.
+
+For non-obvious Spectra 6 rendering, icon-grading, partial-refresh, and daemon architecture notes, see [design.md](./design.md).
 
 ## Modes & Buttons
 
