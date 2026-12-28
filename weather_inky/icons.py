@@ -13,17 +13,17 @@ ASSETS_DIR = Path(__file__).resolve().parent / "assets" / "icons"
 
 
 _DAY_CLOUDY_ICONS = frozenset({"cloudy-day"})
-_DAY_PRECIP_OVERCAST_ICONS = frozenset({"snow-day", "rain-day", "mix-day", "fog-day", "storm-day"})
+_DAY_FOG_ICONS = frozenset({"fog-day"})
+_DAY_PRECIP_OVERCAST_ICONS = frozenset({"snow-day", "rain-day", "mix-day", "storm-day"})
 
 
 def _grade_day_overcast(img: Image.Image, *, mode: str, preserve_gold: bool = False) -> Image.Image:
-    """Grade neutral silver-gray daytime engravings into crisp, bold Spectra 6 tones.
+    """Grade daytime silver-gray engravings into bright daylight cream + bold blue precip.
 
-    Reinforces fine woodcut lines & white flakes with unsharp masking after
-    downscaling, snaps dark linework to solid black, keeps white flakes/cloud
-    tops pure white, and fills overcast skies with dense cool steel-blue so
-    daytime tiles never look washed out while remaining clearly brighter than
-    deep midnight-navy night tiles.
+    Night icons own deep midnight-navy blue on Spectra 6. Giving daytime clouds
+    and precip a bright warm daylight cream/white backdrop with crisp black
+    woodblock cloud outlines and vivid royal-blue snowflakes/rain streaks creates
+    instant Day-vs-Night separation and maximum contrast even at 122x86.
     """
     sharp = img.convert("RGB").filter(ImageFilter.UnsharpMask(radius=1.1, percent=220, threshold=2))
     w, h = sharp.size
@@ -31,38 +31,73 @@ def _grade_day_overcast(img: Image.Image, *, mode: str, preserve_gold: bool = Fa
     out = Image.new("RGB", (w, h))
     dst = out.load()
 
+    cloud_band_h = int(h * 0.31)
     for y in range(h):
+        in_cloud_band = y < cloud_band_h
         for x in range(w):
             r, g, b = src[x, y]
             if preserve_gold and (r - b) > 35 and r > 120:
-                dst[x, y] = (255, 215, 0)
+                # Vivid golden lightning bolt outlined cleanly against daylight storm sky
+                dst[x, y] = (240, 180, 0)
                 continue
 
             lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
             if mode == "cloudy":
                 if lum < 0.52:
                     dst[x, y] = (0, 0, 0)
-                elif lum > 0.80:
+                elif lum > 0.78:
                     dst[x, y] = (255, 255, 255)
                 else:
-                    u = (lum - 0.52) / 0.28
+                    u = (lum - 0.52) / 0.26
+                    # Subtle warm sunlit parchment shading on bright white cloud billows
                     dst[x, y] = (
-                        int(24 + u * 165),
-                        int(52 + u * 155),
-                        int(128 + u * 112),
+                        int(215 + u * 40),
+                        int(208 + u * 44),
+                        int(145 + u * 90),
+                    )
+            elif mode == "fog":
+                if lum < 0.44:
+                    dst[x, y] = (0, 0, 0)
+                elif lum > 0.78:
+                    dst[x, y] = (255, 255, 255)
+                else:
+                    u = (lum - 0.44) / 0.34
+                    # Bright warm mist bands separated by soft daylight cream-gold lines
+                    dst[x, y] = (
+                        int(210 + u * 45),
+                        int(210 + u * 42),
+                        int(150 + u * 95),
                     )
             else:
-                if lum < 0.36:
-                    dst[x, y] = (0, 0, 0)
-                elif lum > 0.74:
-                    dst[x, y] = (255, 255, 255)
+                # snow-day / rain-day / mix-day / storm-day:
+                # Top cloud bank = crisp black woodcut + bright white cloud billows.
+                # Sky below = bright warm cream daylight + vivid royal-BLUE snow/rain!
+                if in_cloud_band:
+                    if lum < 0.36:
+                        dst[x, y] = (0, 0, 0)
+                    elif lum > 0.72:
+                        dst[x, y] = (255, 255, 255)
+                    else:
+                        u = (lum - 0.36) / 0.36
+                        dst[x, y] = (
+                            int(175 + u * 80),
+                            int(180 + u * 75),
+                            int(190 + u * 65),
+                        )
                 else:
-                    u = (lum - 0.36) / 0.38
-                    dst[x, y] = (
-                        int(18 + u * 54),
-                        int(56 + u * 74),
-                        int(168 + u * 58),
-                    )
+                    if lum > 0.73:
+                        # Falling snow / rain streaks pop in crisp solid royal BLUE
+                        dst[x, y] = (18, 76, 206)
+                    elif lum < 0.24:
+                        dst[x, y] = (0, 0, 0)
+                    else:
+                        u = (lum - 0.24) / 0.49
+                        # Bright warm daylight cream-yellow sky (unmistakably DAY!)
+                        dst[x, y] = (
+                            int(242 + u * 13),
+                            int(238 + u * 16),
+                            int(184 + u * 54),
+                        )
     return out
 
 
@@ -77,6 +112,8 @@ def _enhance_art(
     """Boost artwork colour, contrast, and daytime/nighttime Spectra 6 separation."""
     if icon_name in _DAY_CLOUDY_ICONS:
         return _grade_day_overcast(img, mode="cloudy")
+    if icon_name in _DAY_FOG_ICONS:
+        return _grade_day_overcast(img, mode="fog")
     if icon_name in _DAY_PRECIP_OVERCAST_ICONS:
         return _grade_day_overcast(img, mode="precip", preserve_gold=(icon_name == "storm-day"))
 
