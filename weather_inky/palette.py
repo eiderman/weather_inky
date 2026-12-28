@@ -57,36 +57,54 @@ SPECTRA6_PREVIEW_RGB = (
     (36, 132, 62),     # Green
 )
 
+_BUNDLED_UBUNTU_FONT = Path(__file__).resolve().parent / "assets" / "fonts" / "Ubuntu.ttf"
+
 _REGULAR_FONT_CANDIDATES = (
-    "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+    "/usr/share/fonts/truetype/ubuntu/Ubuntu[wdth,wght].ttf",
+    "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
 )
 
 _BOLD_FONT_CANDIDATES = (
-    "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+    "/usr/share/fonts/truetype/ubuntu/Ubuntu[wdth,wght].ttf",
+    "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
 )
+
+
+def _load_ubuntu_var(path: Path, size: int, *, bold: bool) -> ImageFont.FreeTypeFont:
+    font = ImageFont.truetype(str(path), size)
+    # Use Bold for headings/values and Medium for secondary text so strokes stay warm and sturdy on e-ink.
+    target_weight = "Bold" if bold else "Medium"
+    try:
+        font.set_variation_by_name(target_weight)
+    except Exception:
+        try:
+            font.set_variation_by_axes([100, 700 if bold else 500])
+        except Exception:
+            pass
+    return font
 
 
 @lru_cache(maxsize=64)
 def load_font(size: int, *, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
-    """Load a crisp sans-serif TrueType font, preferring Pimoroni/system fonts."""
-    try:
-        if bold:
-            from font_source_sans_pro import SourceSansProBold
-
-            return ImageFont.truetype(SourceSansProBold, size)
-        from font_source_sans_pro import SourceSansProSemibold
-
-        return ImageFont.truetype(SourceSansProSemibold, size)
-    except Exception:
-        pass
+    """Load the bundled friendly Ubuntu humanist sans font, with system fallbacks."""
+    if _BUNDLED_UBUNTU_FONT.is_file():
+        try:
+            return _load_ubuntu_var(_BUNDLED_UBUNTU_FONT, size, bold=bold)
+        except OSError:
+            pass
 
     candidates = _BOLD_FONT_CANDIDATES if bold else _REGULAR_FONT_CANDIDATES
     for candidate in candidates:
-        if Path(candidate).is_file():
+        p = Path(candidate)
+        if p.is_file():
             try:
-                return ImageFont.truetype(candidate, size)
+                if "Ubuntu[" in p.name:
+                    return _load_ubuntu_var(p, size, bold=bold)
+                return ImageFont.truetype(str(p), size)
             except OSError:
                 continue
 
@@ -126,16 +144,99 @@ def truncate_text(
     return "…"
 
 
-def crisp_draw(image: Image.Image) -> ImageDraw.ImageDraw:
-    """Create an ImageDraw with 1-bit font rasterization to prevent e-ink text dithering.
+class CrispDraw(ImageDraw.ImageDraw):
+    """ImageDraw subclass that keeps humanist curves smooth while eliminating e-ink dither halos.
 
-    Anti-aliased gray edges on small TrueType fonts turn into speckled rainbow
-    noise under Spectra 6 Floyd-Steinberg dithering. `fontmode = "1"` keeps
-    every glyph pixel pure solid colour (black, blue, red, green, white).
+    Renders text via FreeType's smooth anti-aliased rasterizer onto a tight alpha
+    mask and thresholds coverage (`>= 130`) before pasting solid `fill` pixels.
+    This preserves friendly font proportions/kerning without leaving gray edge
+    pixels that Floyd-Steinberg would turn into rainbow speckles on Spectra 6.
     """
-    draw = ImageDraw.Draw(image)
-    draw.fontmode = "1"
-    return draw
+
+    def __init__(self, image: Image.Image, *, alpha_threshold: int = 130) -> None:
+        super().__init__(image)
+        self._target_image = image
+        self._alpha_threshold = alpha_threshold
+
+    def text(
+        self,
+        xy,
+        text,
+        fill=None,
+        font=None,
+        anchor=None,
+        spacing=4,
+        align="left",
+        direction=None,
+        features=None,
+        language=None,
+        stroke_width=0,
+        stroke_fill=None,
+        embedded_color=False,
+        *args,
+        **kwargs,
+    ) -> None:
+        if not text or stroke_width or embedded_color or fill is None:
+            super().text(
+                xy,
+                text,
+                fill=fill,
+                font=font,
+                anchor=anchor,
+                spacing=spacing,
+                align=align,
+                direction=direction,
+                features=features,
+                language=language,
+                stroke_width=stroke_width,
+                stroke_fill=stroke_fill,
+                embedded_color=embedded_color,
+                *args,
+                **kwargs,
+            )
+            return
+
+        bbox = self.textbbox(
+            xy,
+            text,
+            font=font,
+            anchor=anchor,
+            spacing=spacing,
+            align=align,
+            direction=direction,
+            features=features,
+            language=language,
+        )
+        pad = 2
+        x0 = max(0, int(bbox[0]) - pad)
+        y0 = max(0, int(bbox[1]) - pad)
+        x1 = min(self._target_image.width, int(bbox[2]) + pad)
+        y1 = min(self._target_image.height, int(bbox[3]) + pad)
+        if x1 <= x0 or y1 <= y0:
+            return
+
+        mask = Image.new("L", (x1 - x0, y1 - y0), 0)
+        md = ImageDraw.Draw(mask)
+        md.text(
+            (xy[0] - x0, xy[1] - y0),
+            text,
+            fill=255,
+            font=font,
+            anchor=anchor,
+            spacing=spacing,
+            align=align,
+            direction=direction,
+            features=features,
+            language=language,
+        )
+        thresh = self._alpha_threshold
+        bw = mask.point(lambda a: 255 if a >= thresh else 0)
+        self._target_image.paste(fill, (x0, y0), bw)
+
+
+def crisp_draw(image: Image.Image) -> CrispDraw:
+    """Create a Spectra-6-friendly drawing context with crisp, halo-free text."""
+    return CrispDraw(image)
 
 
 def draw_outlined_text(
