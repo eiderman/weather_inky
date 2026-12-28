@@ -169,11 +169,9 @@ def render_top_bar(
 def _hero_frame_color(base_icon: str, is_night: bool) -> tuple[int, int, int]:
     if base_icon == "storm":
         return RED
-    if is_night:
-        return DARK_BLUE
-    if base_icon in ("clear", "partly-cloudy"):
+    if not is_night and base_icon in ("clear", "partly-cloudy"):
         return AMBER
-    return BLUE
+    return BLACK
 
 
 def _draw_hero_card(
@@ -476,9 +474,9 @@ def _draw_metric_tiles(
             val_txt = truncate_text(draw, t["value"], font_val, tile_w - 38)
             draw.text((x + 31, val_y), val_txt, font=font_val, fill=t["value_color"], anchor="lm")
         elif t["kind"] == "snow":
-            draw_snowflake(draw, x + 15, val_y, 7.5, color=BLUE, width=2)
-            val_txt = truncate_text(draw, t["value"], font_val, tile_w - 34)
-            draw.text((x + 28, val_y), val_txt, font=font_val, fill=t["value_color"], anchor="lm")
+            draw_snowflake(draw, x + 16, val_y, 8.5, color=BLUE)
+            val_txt = truncate_text(draw, t["value"], font_val, tile_w - 36)
+            draw.text((x + 30, val_y), val_txt, font=font_val, fill=t["value_color"], anchor="lm")
         elif t["kind"] == "moon":
             draw_moon_phase(draw, x + 21, val_y, 14, t.get("phase_days"))
             val_txt = truncate_text(draw, t["value"], font_val_sm, tile_w - 46)

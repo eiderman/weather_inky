@@ -112,4 +112,5 @@ python3 -m unittest discover -s tests -v
 
 ## License
 
-[GNU General Public License v3.0 (GPL-3.0)](./LICENSE).
+- Application code: [GNU General Public License v3.0 (GPL-3.0)](./LICENSE).
+- Bundled font (`weather_inky/assets/fonts/Ubuntu[wdth,wght].ttf`): distributed unmodified under the [Ubuntu Font Licence 1.0](./weather_inky/assets/fonts/UBUNTU_FONT_LICENSE.txt) (Copyright Canonical Ltd) as a separate aggregate asset.

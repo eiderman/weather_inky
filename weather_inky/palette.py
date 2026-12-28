@@ -57,7 +57,7 @@ SPECTRA6_PREVIEW_RGB = (
     (36, 132, 62),     # Green
 )
 
-_BUNDLED_UBUNTU_FONT = Path(__file__).resolve().parent / "assets" / "fonts" / "Ubuntu.ttf"
+_BUNDLED_UBUNTU_FONT = Path(__file__).resolve().parent / "assets" / "fonts" / "Ubuntu[wdth,wght].ttf"
 
 _REGULAR_FONT_CANDIDATES = (
     "/usr/share/fonts/truetype/ubuntu/Ubuntu[wdth,wght].ttf",

@@ -5,7 +5,7 @@ from __future__ import annotations
 from functools import lru_cache
 import math
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageEnhance, ImageOps
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
 from weather_inky.palette import BLACK, BLUE, DARK_BLUE, RED, WHITE, YELLOW
 
@@ -17,16 +17,17 @@ _DAY_PRECIP_OVERCAST_ICONS = frozenset({"snow-day", "rain-day", "mix-day", "fog-
 
 
 def _grade_day_overcast(img: Image.Image, *, mode: str, preserve_gold: bool = False) -> Image.Image:
-    """Grade neutral silver-gray daytime engravings into crisp, non-muddy Spectra 6 tones.
+    """Grade neutral silver-gray daytime engravings into crisp, bold Spectra 6 tones.
 
-    Spectra 6 has no native gray pigment, so neutral mid-gray skies dither into
-    washed-out salt-and-pepper noise. Mapping midtones into clean cool slate-blue
-    keeps white snowflakes/rain/clouds razor-sharp while staying much brighter
-    than the deep midnight-navy night icons.
+    Reinforces fine woodcut lines & white flakes with unsharp masking after
+    downscaling, snaps dark linework to solid black, keeps white flakes/cloud
+    tops pure white, and fills overcast skies with dense cool steel-blue so
+    daytime tiles never look washed out while remaining clearly brighter than
+    deep midnight-navy night tiles.
     """
-    rgb = img.convert("RGB")
-    w, h = rgb.size
-    src = rgb.load()
+    sharp = img.convert("RGB").filter(ImageFilter.UnsharpMask(radius=1.1, percent=220, threshold=2))
+    w, h = sharp.size
+    src = sharp.load()
     out = Image.new("RGB", (w, h))
     dst = out.load()
 
@@ -34,39 +35,33 @@ def _grade_day_overcast(img: Image.Image, *, mode: str, preserve_gold: bool = Fa
         for x in range(w):
             r, g, b = src[x, y]
             if preserve_gold and (r - b) > 35 and r > 120:
-                dst[x, y] = (min(255, int(r * 1.1)), min(255, int(g * 1.05)), max(0, int(b * 0.65)))
+                dst[x, y] = (255, 215, 0)
                 continue
 
             lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
             if mode == "cloudy":
-                if lum > 0.86:
-                    t = (lum - 0.86) / 0.14
-                    v = int(225 + 30 * t)
-                    dst[x, y] = (v, v, min(255, v + 4))
-                elif lum < 0.38:
-                    v = int((lum / 0.38) ** 1.3 * 75)
-                    dst[x, y] = (v, v, min(255, int(v * 1.25)))
+                if lum < 0.52:
+                    dst[x, y] = (0, 0, 0)
+                elif lum > 0.80:
+                    dst[x, y] = (255, 255, 255)
                 else:
-                    u = (lum - 0.38) / 0.48
+                    u = (lum - 0.52) / 0.28
                     dst[x, y] = (
-                        int(75 + u * 135),
-                        int(88 + u * 135),
-                        min(255, int(125 + u * 120)),
+                        int(24 + u * 165),
+                        int(52 + u * 155),
+                        int(128 + u * 112),
                     )
             else:
-                if lum > 0.82:
-                    t = (lum - 0.82) / 0.18
-                    v = int(235 + 20 * t)
-                    dst[x, y] = (v, v, 255)
-                elif lum < 0.35:
-                    v = int((lum / 0.35) ** 1.2 * 65)
-                    dst[x, y] = (v, v, min(255, int(v * 1.35)))
+                if lum < 0.36:
+                    dst[x, y] = (0, 0, 0)
+                elif lum > 0.74:
+                    dst[x, y] = (255, 255, 255)
                 else:
-                    u = (lum - 0.35) / 0.47
+                    u = (lum - 0.36) / 0.38
                     dst[x, y] = (
-                        int(68 + u * 88),
-                        int(102 + u * 92),
-                        min(255, int(172 + u * 78)),
+                        int(18 + u * 54),
+                        int(56 + u * 74),
+                        int(168 + u * 58),
                     )
     return out
 
@@ -135,31 +130,35 @@ def draw_wind_arrow(
     direction_deg: float | None,
     color: tuple[int, int, int] = BLUE,
 ) -> None:
-    """Draw a wind-direction arrow pointing where the wind blows TO (deg + 180)."""
+    """Draw a solid-polygon wind arrow pointing where wind blows TO (deg + 180).
+
+    Uses a single filled polygon with a sturdy shaft so diagonal angles never
+    drop thin line pixels under Spectra 6 quantization.
+    """
     if direction_deg is None:
         return
     rad = math.radians((float(direction_deg) + 180.0) % 360.0)
-    # Screen coordinates: 0 deg = North (up = -y), 90 deg = East (+x).
     sin_a = math.sin(rad)
     cos_a = -math.cos(rad)
 
     def _rot(lx: float, ly: float) -> tuple[float, float]:
-        # Local frame: (0, +1) is arrow tip (forward), (+1, 0) is perpendicular.
         return (
             cx + ly * sin_a + lx * (-cos_a),
             cy + ly * cos_a + lx * sin_a,
         )
 
-    r = size * 0.46
-    tail = _rot(0.0, -r * 0.85)
-    tip = _rot(0.0, r)
-    shaft_end = _rot(0.0, r * 0.25)
-    left = _rot(-r * 0.55, r * 0.1)
-    right = _rot(r * 0.55, r * 0.1)
-    notch = _rot(0.0, r * 0.35)
-
-    draw.line([tail, shaft_end], fill=color, width=max(2, size // 8))
-    draw.polygon([tip, left, notch, right], fill=color)
+    r = size * 0.48
+    hw = max(1.9, size * 0.11)
+    pts = [
+        _rot(-hw, -r * 0.88),
+        _rot(hw, -r * 0.88),
+        _rot(hw, r * 0.12),
+        _rot(r * 0.62, r * 0.02),
+        _rot(0.0, r),
+        _rot(-r * 0.62, r * 0.02),
+        _rot(-hw, r * 0.12),
+    ]
+    draw.polygon(pts, fill=color)
 
 
 def draw_moon_phase(
@@ -221,12 +220,31 @@ def draw_snowflake(
     color: tuple[int, int, int] = BLUE,
     width: int = 1,
 ) -> None:
-    """Draw a crisp 6-arm snowflake icon."""
+    """Draw a bold 6-arm snowflake using filled polygon bars so diagonal arms stay unbroken."""
+    hw = 0.85 if radius < 6.0 else max(1.5, radius * 0.19)
     for i in range(3):
         ang = math.radians(i * 60.0 + 30.0)
-        dx = math.cos(ang) * radius
-        dy = math.sin(ang) * radius
-        draw.line((cx - dx, cy - dy, cx + dx, cy + dy), fill=color, width=width)
+        dx, dy = math.cos(ang), math.sin(ang)
+        px, py = -dy * hw, dx * hw
+        draw.polygon(
+            [
+                (cx - dx * radius - px, cy - dy * radius - py),
+                (cx - dx * radius + px, cy - dy * radius + py),
+                (cx + dx * radius + px, cy + dy * radius + py),
+                (cx + dx * radius - px, cy + dy * radius - py),
+            ],
+            fill=color,
+        )
+        if radius >= 7.0:
+            for sign in (-1.0, 1.0):
+                bx = cx + sign * dx * radius * 0.62
+                by = cy + sign * dy * radius * 0.62
+                for side in (-1.0, 1.0):
+                    bang = ang + side * math.radians(48.0)
+                    bdx, bdy = math.cos(bang) * radius * 0.36, math.sin(bang) * radius * 0.36
+                    draw.line((bx, by, bx + sign * bdx, by + sign * bdy), fill=color, width=2)
+    hub = 1.0 if radius < 6.0 else max(1.8, radius * 0.28)
+    draw.ellipse((cx - hub, cy - hub, cx + hub, cy + hub), fill=color)
 
 
 def draw_sun_marker(

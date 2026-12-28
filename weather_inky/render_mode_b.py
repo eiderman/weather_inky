@@ -192,11 +192,9 @@ def _tile_frame_color(icon_name: str, opp_accent: str | None) -> tuple[tuple[int
         return (BLUE, 3)
     if icon_name.startswith("storm"):
         return (RED, 2)
-    if icon_name.endswith("-night"):
-        return (DARK_BLUE, 2)
-    if icon_name.startswith(("clear", "partly-cloudy")):
+    if icon_name.startswith(("clear-day", "partly-cloudy-day")):
         return (AMBER, 2)
-    return (BLUE, 2)
+    return (BLACK, 2)
 
 
 def _draw_forecast_tile(
