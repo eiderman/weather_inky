@@ -12,6 +12,7 @@ from weather_inky.snapshot import (
     build_day_night_segments,
     build_forecast_days,
     collect_alerts,
+    collect_chart_alert_regions,
     compute_hourly_day_extremes,
     snapshot_tz,
 )
@@ -190,6 +191,53 @@ class SnapshotAndRendererTests(unittest.TestCase):
             "Winter Storm Warning",
             "Prime Aurora Viewing Opportunity",
         ])
+
+    def test_nws_alert_prefers_ends_utc_and_skips_inverted_chart_regions(self) -> None:
+        snap = make_fixture_snapshot()
+        t_min = datetime(2026, 12, 28, 21, 0, tzinfo=timezone.utc)
+        t_max = t_min + timedelta(hours=47)
+        snap["alerts"] = {
+            "nws": [
+                {
+                    "event": "Coastal Flood Warning",
+                    "severity": "Severe",
+                    "category": "flood",
+                    "onset_utc": "2026-12-29T14:00:00Z",    # Tue 6:00 AM PST
+                    "expires_utc": "2026-12-29T06:30:00Z",  # Mon 10:30 PM PST (bulletin expiry)
+                    "ends_utc": "2026-12-29T20:00:00Z",     # Tue 12:00 PM PST
+                },
+                {
+                    "event": "Inverted Bulletin Only",
+                    "severity": "Moderate",
+                    "category": "wind",
+                    "onset_utc": "2026-12-29T14:00:00Z",
+                    "expires_utc": "2026-12-29T06:30:00Z",
+                },
+                {
+                    "event": "Expires Only",
+                    "severity": "Moderate",
+                    "category": "fog",
+                    "onset_utc": "2026-12-29T02:00:00Z",
+                    "expires_utc": "2026-12-29T06:00:00Z",
+                },
+            ],
+            "synthetic": [],
+        }
+
+        alerts = {a.title: a for a in collect_alerts(snap)}
+        self.assertEqual(
+            alerts["Coastal Flood Warning"].valid_until,
+            datetime(2026, 12, 29, 20, 0, tzinfo=timezone.utc),
+        )
+        self.assertEqual(
+            alerts["Expires Only"].valid_until,
+            datetime(2026, 12, 29, 6, 0, tzinfo=timezone.utc),
+        )
+
+        regions = collect_chart_alert_regions(snap, t_min, t_max)
+        self.assertEqual([r.label for r in regions], ["Coastal Flood Warning", "Expires Only"])
+        self.assertEqual(regions[0].start, datetime(2026, 12, 29, 14, 0, tzinfo=timezone.utc))
+        self.assertEqual(regions[0].end, datetime(2026, 12, 29, 20, 0, tzinfo=timezone.utc))
 
     def test_day_night_segments_cover_range(self) -> None:
         snap = make_fixture_snapshot()

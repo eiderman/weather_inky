@@ -468,7 +468,7 @@ def collect_alerts(snapshot: dict[str, Any]) -> list[AlertItem]:
                 title=str(a.get("event") or "NWS Alert"),
                 summary=str(a.get("headline") or a.get("description") or ""),
                 valid_from=parse_utc(a.get("onset_utc") or a.get("effective_utc")),
-                valid_until=parse_utc(a.get("expires_utc") or a.get("ends_utc")),
+                valid_until=parse_utc(a.get("ends_utc")) or parse_utc(a.get("expires_utc")),
                 zones=tuple(a.get("zones") or ()),
             )
         )
@@ -521,7 +521,7 @@ def collect_chart_alert_regions(
             end = t_max
         else:
             end = min(start + timedelta(hours=6), t_max)
-        if end <= t_min or start >= t_max:
+        if end <= start or end <= t_min or start >= t_max:
             continue
         if item.tone == "opportunity":
             kind = "opportunity"
