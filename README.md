@@ -10,6 +10,21 @@ Ordinary forecast apps assume a valley town. [`weather-feed`](https://github.com
 
 The quirks of six-color dithering, partial refresh, and hardware sleep live in [design.md](./design.md).
 
+## Renderings
+
+*Mode A — 48-hour meteogram (top: raw canvas, bottom: simulated Spectra 6 dithering):*
+
+![Mode A 48-hour meteogram](docs/mode_a.png)
+![Mode A simulated Spectra 6 dithered preview](docs/mode_a_dithered.png)
+
+*Mode B — Compact 48-hour strip and 6-day Day/Night tiles with active hazard & aurora promotion:*
+
+![Mode B 6-day forecast with alerts and aurora](docs/mode_b_alerts.png)
+
+*Mode C — Alert details, SNOTEL snowpack, and dark-hours aurora/meteor nights:*
+
+![Mode C detail view](docs/mode_c.png)
+
 ## Modes & Buttons
 
 - **Button A (default):** Current conditions hero, six metric tiles (Wind/Gusts, Snow Depth—swapped for UV & Solar in summer when snow depth hits `0`—Precip Today, Tonight's Aurora, Air Quality, Moon Phase), and the **Next 48 Hours** temperature/feels-like curve over a shaded blue precip-chance strip and wind gusts ribbon.
@@ -60,6 +75,7 @@ Adjust `~/.config/weather_inky/config.toml` if needed (all knobs are documented 
 - `poll_minutes = 15`: poll cadence; redraws only when `generated_at_utc` or stale/offline state changes.
 - `forecast_days = 6`: number of days in Mode B (`5`, `6`, or `7`).
 - `smart_summer_uv = true`: swaps Snow Depth to UV & Solar when snow depth is `0`.
+- `strings_file`: optional path to a TOML file overriding UI text (defaults to [weather_inky/assets/i18n/en.toml](./weather_inky/assets/i18n/en.toml); missing keys fall back to English).
 
 Check the config without touching hardware:
 ```bash
