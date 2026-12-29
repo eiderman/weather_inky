@@ -1,5 +1,5 @@
 [Unit]
-Description=Old Blewett Pass Inky Impression Weather Display
+Description=Inky Impression Spectra 6 Weather Display
 After=local-fs.target network-online.target time-sync.target
 Wants=network-online.target
 

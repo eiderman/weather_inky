@@ -11,7 +11,7 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_SOURCE = "https://raw.githubusercontent.com/eiderman/blewett_weather/main/weather.json"
+DEFAULT_SOURCE = "~/weatherstation-data/weather.json"
 DEFAULT_CONFIG_PATH = Path("~/.config/weather_inky/config.toml")
 DEFAULT_STATE_FILE = Path("~/.local/state/weather_inky/state.json")
 DEFAULT_CACHE_FILE = Path("~/.local/state/weather_inky/weather_cache.json")

@@ -18,7 +18,7 @@ from weather_inky.renderer import render_error_screen, render_weather
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="weather-inky",
-        description="Old Blewett Pass weather display for Pimoroni Inky Impression (Spectra 6).",
+        description="Multi-source weather display for Pimoroni Inky Impression (Spectra 6).",
     )
     parser.add_argument(
         "--config",
