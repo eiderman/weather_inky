@@ -36,7 +36,7 @@ snow_observed = "Observed snowpack"
 precip_label = "PRECIP TODAY"
 precip_yesterday = "Yest: {amount}"
 
-aurora_label = "TONIGHT AURORA"
+aurora_label = "AURORA"
 aurora_value = "Kp {value}"
 aurora_peak = "Peak ~{time}"
 aurora_observed = "Observed Kp"
