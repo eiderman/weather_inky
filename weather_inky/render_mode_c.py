@@ -106,7 +106,7 @@ def render_mode_c(
         if len(alerts) > 3:
             draw.text(
                 (10, y),
-                f"+ {len(alerts) - 3} additional alert(s) — open blewett_weather for full text",
+                f"+ {len(alerts) - 3} additional alert(s) — check web dashboard for full text",
                 font=font_sm,
                 fill=RED,
                 anchor="la",

@@ -22,10 +22,16 @@ class ConfigTests(unittest.TestCase):
         self.assertTrue(is_url(pages))
         self.assertEqual(normalize_source(pages), pages)
 
+    def test_default_source_is_local_weatherstation_path(self) -> None:
+        cfg = Config()
+        self.assertFalse(is_url(cfg.source))
+        self.assertTrue(cfg.source.endswith("/weatherstation-data/weather.json"))
+        self.assertNotIn("~", cfg.source)
+
     def test_local_path_expanded(self) -> None:
-        local = normalize_source("~/blewett_weather/weather.json")
+        local = normalize_source("~/weatherstation-data/weather.json")
         self.assertFalse(is_url(local))
-        self.assertTrue(local.endswith("/blewett_weather/weather.json"))
+        self.assertTrue(local.endswith("/weatherstation-data/weather.json"))
         self.assertNotIn("~", local)
 
     def test_load_toml_and_overrides(self) -> None:

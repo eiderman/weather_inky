@@ -1,3 +1,3 @@
-"""Inky Impression Spectra 6 weather display for Old Blewett Pass."""
+"""Inky Impression Spectra 6 weather display."""
 
 __version__ = "0.1.0"

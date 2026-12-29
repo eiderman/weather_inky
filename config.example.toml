@@ -1,12 +1,14 @@
 # weather_inky configuration
 # Copy to ~/.config/weather_inky/config.toml (or pass via --config).
 
-# Weather snapshot source: HTTPS URL or local file path.
-# Raw JSON URLs (raw.githubusercontent.com or GitHub Pages) work directly;
-# github.com/.../blob/... URLs are automatically converted to raw.githubusercontent.com.
-source = "https://raw.githubusercontent.com/eiderman/blewett_weather/main/weather.json"
-# Local file alternative (e.g. if weatherstation runs on the same Pi):
-# source = "~/blewett_weather/weather.json"
+# Weather snapshot source: local file path (default) or HTTPS URL.
+# Local default matches `weatherstation/deploy/install.sh --local-only` (single-site):
+source = "~/weatherstation-data/weather.json"
+# Multi-site local install:
+# source = "~/weatherstation-data/weather/<site-slug>.json"
+# Remote HTTPS alternative (raw.githubusercontent.com or GitHub Pages;
+# github.com/.../blob/... URLs are automatically converted to raw.githubusercontent.com):
+# source = "https://example.github.io/weather-pages/weather.json"
 
 # How often (in minutes) to check for a newer weather.json snapshot.
 # The e-ink screen only refreshes when the snapshot actually changes.
