@@ -100,7 +100,7 @@ def render_top_bar(
     elif is_stale:
         status_str = strings.get("top_bar.stale", time=time_str)
     else:
-        status_str = time_str
+        status_str = strings.get("top_bar.updated", time=time_str)
 
     font_bold = load_font(15, bold=True)
     font_small = load_font(13, bold=True)
@@ -167,7 +167,7 @@ def render_top_bar(
     else:
         draw.text(
             (right_x, TOP_BAR_H // 2),
-            strings.get("top_bar.updated", time=status_str),
+            status_str,
             font=font_small,
             fill=WHITE,
             anchor="rm",

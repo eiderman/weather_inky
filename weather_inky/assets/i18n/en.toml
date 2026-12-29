@@ -5,7 +5,7 @@
 
 [top_bar]
 default_site_name = "Weather"
-updated = "Updated {time}"
+updated = "updated: {time}"
 offline = "OFFLINE {time}"
 stale = "STALE {time}"
 until = "til {time}"
