@@ -14,7 +14,6 @@ The quirks of six-color dithering, partial refresh, and hardware sleep live in [
 
 *Mode A — 48-hour meteogram (top: raw canvas, bottom: simulated Spectra 6 dithering):*
 
-![Mode A 48-hour meteogram](docs/mode_a.png)
 ![Mode A simulated Spectra 6 dithered preview](docs/mode_a_dithered.png)
 
 *Mode B — Compact 48-hour strip and 6-day Day/Night tiles with active hazard & aurora promotion:*
