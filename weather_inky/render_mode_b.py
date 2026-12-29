@@ -342,25 +342,26 @@ def render_mode_b_lower(
                 lb = draw.textbbox((0, 0), hdr_label, font=font_day)
                 draw.text((cx + 2 + (lb[2] - lb[0]), header_y + 7), hdr_date, font=font_date, fill=BLACK, anchor="lm")
 
-        # Day tile
-        day_snow = fmt_snowfall_mm(d.day_snow_mm, units)
-        day_rain = fmt_precip_mm(d.day_precip_mm, units).replace(" in", '"') if (not day_snow and d.day_precip_mm >= 1.0) else ""
-        _, _, day_gust_tier = wind_gust_tier(d.day_gusts_max_mps)
-        _draw_forecast_tile(
-            img,
-            x=cx,
-            y=tile_top,
-            w=col_w,
-            h=tile_h,
-            icon_name=d.day_icon,
-            temp_str=fmt_temp_short(d.high_c, units),
-            snow_str=day_snow,
-            rain_str=day_rain,
-            gust_tier=day_gust_tier,
-            art_color_boost=art_color_boost,
-            art_contrast=art_contrast,
-            art_night_shadow_lift=art_night_shadow_lift,
-        )
+        # Day tile (blanked out for Today after sunset)
+        if not d.day_past:
+            day_snow = fmt_snowfall_mm(d.day_snow_mm, units)
+            day_rain = fmt_precip_mm(d.day_precip_mm, units).replace(" in", '"') if (not day_snow and d.day_precip_mm >= 1.0) else ""
+            _, _, day_gust_tier = wind_gust_tier(d.day_gusts_max_mps)
+            _draw_forecast_tile(
+                img,
+                x=cx,
+                y=tile_top,
+                w=col_w,
+                h=tile_h,
+                icon_name=d.day_icon,
+                temp_str=fmt_temp_short(d.high_c, units),
+                snow_str=day_snow,
+                rain_str=day_rain,
+                gust_tier=day_gust_tier,
+                art_color_boost=art_color_boost,
+                art_contrast=art_contrast,
+                art_night_shadow_lift=art_night_shadow_lift,
+            )
 
         # Night tile
         night_snow = fmt_snowfall_mm(d.night_snow_mm, units) if not d.night_opp_pill else ""

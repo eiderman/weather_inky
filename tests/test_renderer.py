@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 import unittest
 
-from weather_inky.palette import HEIGHT, WIDTH, simulate_spectra6
+from weather_inky.palette import HEIGHT, WHITE, WIDTH, simulate_spectra6
 from weather_inky.render_top import DIVIDER_Y
 from weather_inky.renderer import render_error_screen, render_weather
 from weather_inky.snapshot import (
@@ -210,6 +210,44 @@ class SnapshotAndRendererTests(unittest.TestCase):
         self.assertEqual(len(days), 6)
         self.assertEqual(days[0].night_icon, "aurora-night-red")
         self.assertEqual(days[0].night_opp_accent, "red")
+
+    def test_today_day_tile_blanked_after_sunset(self) -> None:
+        # Sunset on 2026-12-28 is 2026-12-29T00:19:00Z (4:19 PM PST).
+        for gen_iso, expected_past in (
+            ("2026-12-28T10:00:00Z", False),  # 2:00 AM PST (pre-sunrise)
+            ("2026-12-28T21:20:00Z", False),  # 1:20 PM PST (daytime)
+            ("2026-12-29T00:19:00Z", True),   # 4:19 PM PST (exact sunset)
+            ("2026-12-29T01:00:00Z", True),   # 5:00 PM PST (after sunset)
+        ):
+            snap = make_fixture_snapshot()
+            snap["meta"]["generated_at_utc"] = gen_iso
+            days = build_forecast_days(snap, snapshot_tz(snap), max_days=6)
+            self.assertEqual(days[0].day_past, expected_past, f"failed for {gen_iso}")
+            self.assertTrue(all(not d.day_past for d in days[1:]))
+
+        # Fallback to astronomy.sun_moon.sunset_utc when daily[0] omits sunset_utc.
+        snap_fallback = make_fixture_snapshot()
+        snap_fallback["meta"]["generated_at_utc"] = "2026-12-29T01:00:00Z"
+        snap_fallback["forecast"]["open_meteo_daily"][0].pop("sunset_utc")
+        days_fb = build_forecast_days(snap_fallback, snapshot_tz(snap_fallback), max_days=6)
+        self.assertTrue(days_fb[0].day_past)
+
+        # Render Mode B after sunset and confirm Today's Day tile region is blank WHITE
+        # while Today's Night tile and Tomorrow's Day tile are drawn.
+        snap_eve = make_fixture_snapshot()
+        snap_eve["meta"]["generated_at_utc"] = "2026-12-29T01:00:00Z"
+        now = datetime(2026, 12, 29, 1, 5, tzinfo=timezone.utc)
+        img_b = render_weather(snap_eve, mode="B", forecast_days=6, now_utc=now)
+
+        # 6-day layout: start_x=9, col_w=122, gap_x=10, tile_top=300, tile_h=85, tile_gap_y=4
+        today_day_box = img_b.crop((9, 300, 9 + 122, 300 + 85))
+        self.assertEqual(set(today_day_box.getdata()), {WHITE})
+
+        today_night_box = img_b.crop((9, 389, 9 + 122, 389 + 85))
+        self.assertNotEqual(set(today_night_box.getdata()), {WHITE})
+
+        tomorrow_day_box = img_b.crop((9 + 132, 300, 9 + 132 + 122, 300 + 85))
+        self.assertNotEqual(set(tomorrow_day_box.getdata()), {WHITE})
 
     def test_hourly_extremes_pick_first_occurrence(self) -> None:
         tz = snapshot_tz({"location": {"timezone": "America/Los_Angeles"}})

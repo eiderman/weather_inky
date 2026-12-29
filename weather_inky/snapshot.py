@@ -689,6 +689,7 @@ class ForecastDayTile:
     day_gusts_max_mps: float
     night_opp_accent: str | None  # None | "green" | "red" | "blue"
     night_opp_pill: str | None
+    day_past: bool = False
 
 
 def _dominant_code(hourly_slice: list[dict[str, Any]], fallback: int | None) -> int | None:
@@ -815,6 +816,8 @@ def build_forecast_days(
 ) -> list[ForecastDayTile]:
     daily = ((snapshot.get("forecast") or {}).get("open_meteo_daily") or [])[:max_days]
     hourly = (snapshot.get("forecast") or {}).get("open_meteo_hourly") or []
+    gen_dt = parse_utc((snapshot.get("meta") or {}).get("generated_at_utc"))
+    sm_sunset = parse_utc(((snapshot.get("astronomy") or {}).get("sun_moon") or {}).get("sunset_utc"))
 
     by_date: dict[str, dict[str, list[dict[str, Any]]]] = {}
     for pt in hourly:
@@ -869,6 +872,14 @@ def build_forecast_days(
             night_icon = f"{wmo_to_icon_base(night_code, night_snow, night_precip)}-night"
             opp_accent, opp_pill = None, None
 
+        day_past = False
+        if idx == 0 and gen_dt is not None:
+            sunset = parse_utc(day.get("sunset_utc"))
+            if sunset is None and sm_sunset is not None and sm_sunset.astimezone(tz).strftime("%Y-%m-%d") == date_str:
+                sunset = sm_sunset
+            if sunset is not None and gen_dt >= sunset:
+                day_past = True
+
         result.append(
             ForecastDayTile(
                 date=date_str,
@@ -885,6 +896,7 @@ def build_forecast_days(
                 day_gusts_max_mps=day_gusts,
                 night_opp_accent=opp_accent,
                 night_opp_pill=opp_pill,
+                day_past=day_past,
             )
         )
     return result
