@@ -79,12 +79,15 @@ class Config:
     http_timeout_seconds: int = 15
     state_file: Path = DEFAULT_STATE_FILE
     cache_file: Path = DEFAULT_CACHE_FILE
+    strings_file: Path | None = None
 
     def __post_init__(self) -> None:
         normalized_source = normalize_source(self.source)
         object.__setattr__(self, "source", normalized_source)
         object.__setattr__(self, "state_file", Path(self.state_file).expanduser())
         object.__setattr__(self, "cache_file", Path(self.cache_file).expanduser())
+        if self.strings_file is not None:
+            object.__setattr__(self, "strings_file", Path(self.strings_file).expanduser())
 
         mode = str(self.default_mode).upper()
         if mode not in VALID_MODES:
@@ -176,6 +179,7 @@ def load_config(
         "http_timeout_seconds",
         "state_file",
         "cache_file",
+        "strings_file",
     }
     unknown = sorted(set(merged) - allowed_keys)
     if unknown:

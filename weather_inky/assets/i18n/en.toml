@@ -1,0 +1,157 @@
+# Default English UI strings for weather_inky.
+# To override any subset of strings, copy this file (or create a smaller TOML
+# containing only the keys you want to change) and set `strings_file` in your
+# config.toml. Missing keys automatically fall back to these defaults.
+
+[top_bar]
+default_site_name = "Weather"
+updated = "Updated {time}"
+offline = "OFFLINE {time}"
+stale = "STALE {time}"
+until = "til {time}"
+more_alerts = "+{count} more"
+chip_aurora = "AURORA"
+chip_meteors = "METEORS"
+
+[hero]
+feels_like = "Feels {temp}"
+humidity = "RH {rh}%"
+dew_point = "Dew {temp}"
+
+[tiles]
+wind_label = "WIND / GUSTS"
+wind_gusts = "Gusts {speed}"
+wind_gusts_with_term = "Gusts {speed} ({term})"
+wind_no_gusts = "No gusts reported"
+
+uv_label = "UV & SOLAR"
+uv_value = "UV {value}"
+uv_solar_fallback = "Solar radiation"
+
+snow_label = "SNOW DEPTH"
+snow_pct_median = "{pct}% med ({median})"
+snow_24h = "24h: {delta}"
+snow_observed = "Observed snowpack"
+
+precip_label = "PRECIP TODAY"
+precip_yesterday = "Yest: {amount}"
+
+aurora_label = "TONIGHT AURORA"
+aurora_value = "Kp {value}"
+aurora_peak = "Peak ~{time}"
+aurora_observed = "Observed Kp"
+
+aqi_label = "AIR QUALITY"
+aqi_value = "AQI {value}"
+aqi_pm25 = "PM2.5 {value} µg/m³"
+
+moon_label = "MOON PHASE"
+moon_lit = "{pct}% lit"
+moon_rise = "Rise {time}"
+moon_set = "Set {time}"
+
+[mode_a]
+title = "Next 48 Hours"
+unavailable = "48-hour forecast data unavailable"
+snow_summary = " {amount} snow"
+rain_summary = "Rain {amount}"
+legend_temp = "Temp"
+legend_feels = "Feels"
+legend_precip = "Precip %"
+legend_gusts = "Gusts"
+strip_precip = "Precip"
+strip_gusts = "Gusts"
+
+[mode_b]
+bar_48h = "48h"
+strip_precip = "Prcp"
+strip_gusts = "Gust"
+unavailable = "48-hour timeline unavailable"
+forecast_unavailable = "Multi-day forecast unavailable"
+high_label = "H {temp}°"
+low_label = "L {temp}°"
+wind_badge = "W"
+today = "Today"
+aurora_pill = "Aurora"
+aurora_pill_high = "Aurora!"
+meteors_pill = "Meteors"
+meteors_pill_high = "Meteors!"
+
+[mode_c]
+active_alerts = "ACTIVE ALERTS ({count})"
+until = "until {time}"
+alert_fallback_summary = "Check web dashboard for details."
+more_alerts = "+ {count} additional alert(s) — check web dashboard for full text"
+snowpack_title = "OBSERVED SNOWPACK (SNOTEL)"
+snowpack_unavailable = "SNOTEL snowpack data unavailable."
+snow_depth = "Snow Depth"
+swe = "Snow Water Equiv"
+recent_precip = "Recent Precip"
+water_year = "Water Year"
+pct_of_median = "{pct}% of med ({median})"
+night_sky_title = "NIGHT SKY & AURORA (DARK HOURS)"
+tonight = "Tonight"
+night_title = "{day} Night"
+no_kp = "No Kp"
+clouds = "~{pct}% clouds"
+obs_kp = "Obs Kp {value}"
+bz = "Bz {value} nT"
+ovation_north = "OVATION N {pct}%"
+sources_unknown = "Sources unknown"
+warning_singular = "{count} warning"
+warning_plural = "{count} warnings"
+button_d_hint = "D: Refresh now"
+
+[error]
+banner = "WEATHER DATA UNAVAILABLE"
+title = "Could not load weather.json"
+source = "Source: {source}"
+hint = "Press Button D to retry now, or waiting for next scheduled check."
+
+[terms]
+wind_strong = "Strong"
+wind_very_windy = "Very Windy"
+wind_windy = "Windy"
+wind_gusty = "Gusty"
+wind_breezy = "Breezy"
+
+kp_storm = "Strong Storm"
+kp_g1 = "G1 Storm"
+kp_active = "Active"
+kp_quiet = "Quiet"
+
+aqi_good = "Good"
+aqi_moderate = "Moderate"
+aqi_usg = "USG"
+aqi_unhealthy = "Unhealthy"
+
+[wmo]
+"0" = "Clear"
+"1" = "Mostly Clear"
+"2" = "Partly Cloudy"
+"3" = "Overcast"
+"45" = "Fog"
+"48" = "Freezing Fog"
+"51" = "Light Drizzle"
+"53" = "Drizzle"
+"55" = "Heavy Drizzle"
+"56" = "Freezing Drizzle"
+"57" = "Freezing Drizzle"
+"61" = "Light Rain"
+"63" = "Rain"
+"65" = "Heavy Rain"
+"66" = "Freezing Rain"
+"67" = "Freezing Rain"
+"71" = "Light Snow"
+"73" = "Snow"
+"75" = "Heavy Snow"
+"77" = "Snow Grains"
+"80" = "Rain Showers"
+"81" = "Rain Showers"
+"82" = "Heavy Showers"
+"85" = "Snow Showers"
+"86" = "Heavy Snow"
+"95" = "Thunderstorm"
+"96" = "T-Storm Hail"
+"99" = "Severe T-Storm"
+default = "Cloudy"

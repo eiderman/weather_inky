@@ -12,6 +12,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from weather_inky.i18n import DEFAULT_STRINGS, Strings
+
 
 # ---------------------------------------------------------------------------
 # Unit Conversions & Formatting (input weather.json is pure metric)
@@ -171,37 +173,6 @@ def snapshot_age_minutes(snapshot: dict[str, Any], now_utc: datetime | None = No
 # WMO Codes, Wind Tiers, Kp, AQI
 # ---------------------------------------------------------------------------
 
-_WMO_LABELS: dict[int, str] = {
-    0: "Clear",
-    1: "Mostly Clear",
-    2: "Partly Cloudy",
-    3: "Overcast",
-    45: "Fog",
-    48: "Freezing Fog",
-    51: "Light Drizzle",
-    53: "Drizzle",
-    55: "Heavy Drizzle",
-    56: "Freezing Drizzle",
-    57: "Freezing Drizzle",
-    61: "Light Rain",
-    63: "Rain",
-    65: "Heavy Rain",
-    66: "Freezing Rain",
-    67: "Freezing Rain",
-    71: "Light Snow",
-    73: "Snow",
-    75: "Heavy Snow",
-    77: "Snow Grains",
-    80: "Rain Showers",
-    81: "Rain Showers",
-    82: "Heavy Showers",
-    85: "Snow Showers",
-    86: "Heavy Snow",
-    95: "Thunderstorm",
-    96: "T-Storm Hail",
-    99: "Severe T-Storm",
-}
-
 
 def wmo_to_icon_base(code: int | None, snowfall_mm: float = 0.0, precip_mm: float = 0.0) -> str:
     if code is None:
@@ -225,52 +196,54 @@ def wmo_to_icon_base(code: int | None, snowfall_mm: float = 0.0, precip_mm: floa
     return "snow" if snowfall_mm > 0 else "cloudy"
 
 
-def wmo_short_label(code: int | None) -> str:
-    if code is None:
-        return "Cloudy"
-    return _WMO_LABELS.get(code, "Cloudy")
+def wmo_short_label(code: int | None, *, strings: Strings = DEFAULT_STRINGS) -> str:
+    return strings.wmo(code)
 
 
-def wind_gust_tier(gust_mps: float | None) -> tuple[float, str, str]:
+def wind_gust_tier(
+    gust_mps: float | None,
+    *,
+    strings: Strings = DEFAULT_STRINGS,
+) -> tuple[float, str, str]:
     """Return `(mph, term, tier_key)` using NWS wind-only terminology."""
     if gust_mps is None:
         return (0.0, "", "calm")
     mph = mps_to_mph(gust_mps)
     if mph >= 40:
-        return (mph, "Strong", "strong")
+        return (mph, strings.get("terms.wind_strong"), "strong")
     if mph >= 35:
-        return (mph, "Very Windy", "strong")
+        return (mph, strings.get("terms.wind_very_windy"), "strong")
     if mph >= 25:
-        return (mph, "Windy", "windy")
+        return (mph, strings.get("terms.wind_windy"), "windy")
     if mph >= 20:
-        return (mph, "Gusty", "gusty")
+        return (mph, strings.get("terms.wind_gusty"), "gusty")
     if mph >= 15:
-        return (mph, "Breezy", "breezy")
+        return (mph, strings.get("terms.wind_breezy"), "breezy")
     return (mph, "", "calm")
 
 
-def kp_tier(kp: float | None) -> tuple[str, str]:
+def kp_tier(kp: float | None, *, strings: Strings = DEFAULT_STRINGS) -> tuple[str, str]:
     if kp is None:
         return ("—", "quiet")
     if kp >= 6.0:
-        return ("Strong Storm", "storm")
+        return (strings.get("terms.kp_storm"), "storm")
     if kp >= 5.0:
-        return ("G1 Storm", "g1")
+        return (strings.get("terms.kp_g1"), "g1")
     if kp >= 4.0:
-        return ("Active", "active")
-    return ("Quiet", "quiet")
+        return (strings.get("terms.kp_active"), "active")
+    return (strings.get("terms.kp_quiet"), "quiet")
 
 
-def aqi_tier(aqi: float | None) -> tuple[str, str]:
+def aqi_tier(aqi: float | None, *, strings: Strings = DEFAULT_STRINGS) -> tuple[str, str]:
     if aqi is None:
         return ("—", "muted")
     if aqi <= 50:
-        return ("Good", "good")
+        return (strings.get("terms.aqi_good"), "good")
     if aqi <= 100:
-        return ("Moderate", "warn")
+        return (strings.get("terms.aqi_moderate"), "warn")
     if aqi <= 150:
-        return ("USG", "warn")
-    return ("Unhealthy", "bad")
+        return (strings.get("terms.aqi_usg"), "warn")
+    return (strings.get("terms.aqi_unhealthy"), "bad")
 
 
 def source_short_tag(source: str | None) -> str:
@@ -802,6 +775,8 @@ def _find_night_opportunity(
     date_str: str,
     tz: ZoneInfo,
     night_cloud_pct: float | None,
+    *,
+    strings: Strings = DEFAULT_STRINGS,
 ) -> tuple[str, str, str] | None:
     """Return `(icon_name, accent, pill)` if a clear aurora/meteor opportunity matches `date_str`."""
     windows = (snapshot.get("astronomy") or {}).get("upcoming_darkness_windows") or []
@@ -834,14 +809,14 @@ def _find_night_opportunity(
             return (
                 "aurora-night-red" if high else "aurora-night",
                 "red" if high else "green",
-                "Aurora!" if high else "Aurora",
+                strings.get("mode_b.aurora_pill_high" if high else "mode_b.aurora_pill"),
             )
         if a.get("category") == "meteor_shower":
             is_prime = a.get("severity") == "prime"
             return (
                 "meteor-night",
                 "green" if is_prime else "blue",
-                "Meteors!" if is_prime else "Meteors",
+                strings.get("mode_b.meteors_pill_high" if is_prime else "mode_b.meteors_pill"),
             )
 
     if night_cloud_pct is not None and night_cloud_pct <= 40:
@@ -858,7 +833,7 @@ def _find_night_opportunity(
             return (
                 "aurora-night-red" if high else "aurora-night",
                 "red" if high else "green",
-                "Aurora!" if high else "Aurora",
+                strings.get("mode_b.aurora_pill_high" if high else "mode_b.aurora_pill"),
             )
 
     moon_pct = ((snapshot.get("astronomy") or {}).get("sun_moon") or {}).get("moon_illumination_pct")
@@ -875,7 +850,7 @@ def _find_night_opportunity(
                 return (
                     "meteor-night",
                     "green" if is_prime else "blue",
-                    "Meteors!" if is_prime else "Meteors",
+                    strings.get("mode_b.meteors_pill_high" if is_prime else "mode_b.meteors_pill"),
                 )
     return None
 
@@ -884,6 +859,8 @@ def build_forecast_days(
     snapshot: dict[str, Any],
     tz: ZoneInfo,
     max_days: int = 6,
+    *,
+    strings: Strings = DEFAULT_STRINGS,
 ) -> list[ForecastDayTile]:
     daily = ((snapshot.get("forecast") or {}).get("open_meteo_daily") or [])[:max_days]
     hourly = (snapshot.get("forecast") or {}).get("open_meteo_hourly") or []
@@ -935,7 +912,7 @@ def build_forecast_days(
         night_precip = sum(float(p.get("precipitation") or 0.0) for p in night_pts) if night_pts else 0.0
         clouds = [float(p["cloud_cover"]) for p in night_pts if p.get("cloud_cover") is not None]
         night_cloud = (sum(clouds) / len(clouds)) if clouds else None
-        opp = _find_night_opportunity(snapshot, date_str, tz, night_cloud)
+        opp = _find_night_opportunity(snapshot, date_str, tz, night_cloud, strings=strings)
         if opp is not None:
             night_icon, opp_accent, opp_pill = opp
         else:
@@ -954,7 +931,7 @@ def build_forecast_days(
         result.append(
             ForecastDayTile(
                 date=date_str,
-                label="Today" if idx == 0 else weekday,
+                label=strings.get("mode_b.today") if idx == 0 else weekday,
                 month_day=month_day,
                 day_icon=day_icon,
                 night_icon=night_icon,
@@ -985,7 +962,13 @@ class NightSkyCard:
     meteor_names: tuple[str, ...]
 
 
-def build_night_sky_cards(snapshot: dict[str, Any], tz: ZoneInfo, max_nights: int = 3) -> list[NightSkyCard]:
+def build_night_sky_cards(
+    snapshot: dict[str, Any],
+    tz: ZoneInfo,
+    max_nights: int = 3,
+    *,
+    strings: Strings = DEFAULT_STRINGS,
+) -> list[NightSkyCard]:
     astro = snapshot.get("astronomy") or {}
     aurora = snapshot.get("aurora") or {}
     hourly = (snapshot.get("forecast") or {}).get("open_meteo_hourly") or []
@@ -999,7 +982,11 @@ def build_night_sky_cards(snapshot: dict[str, Any], tz: ZoneInfo, max_nights: in
             continue
         local_start = w_start.astimezone(tz)
         dk = local_start.strftime("%Y-%m-%d")
-        title = "Tonight" if idx == 0 else f"{local_start.strftime('%a')} Night"
+        title = (
+            strings.get("mode_c.tonight")
+            if idx == 0
+            else strings.get("mode_c.night_title", day=local_start.strftime("%a"))
+        )
         window_str = f"{fmt_local_time_compact(w_start, tz)}–{fmt_local_time_compact(w_end, tz)}"
 
         peak_kp: float | None = None
@@ -1031,7 +1018,7 @@ def build_night_sky_cards(snapshot: dict[str, Any], tz: ZoneInfo, max_nights: in
             elif s.get("peak_date") == dk:
                 meteors.append(f"{s.get('name')} (~{s.get('zhr')}/hr)")
 
-        label, tier = kp_tier(peak_kp)
+        label, tier = kp_tier(peak_kp, strings=strings)
         cards.append(
             NightSkyCard(
                 title=title,

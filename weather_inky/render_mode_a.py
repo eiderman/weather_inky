@@ -8,6 +8,7 @@ from typing import Any
 
 from PIL import Image, ImageDraw
 
+from weather_inky.i18n import DEFAULT_STRINGS, Strings
 from weather_inky.icons import draw_snowflake, draw_sun_marker
 from weather_inky.palette import (
     ALERT_ADVISORY_TINT,
@@ -249,6 +250,7 @@ def render_mode_a_lower(
     snapshot: dict[str, Any],
     *,
     units: str = "imperial",
+    strings: Strings = DEFAULT_STRINGS,
 ) -> None:
     """Render Mode A's lower half (y=213..480): 48h temperature graph + precip & gust bars."""
     draw = crisp_draw(img)
@@ -265,7 +267,7 @@ def render_mode_a_lower(
     if len(parsed) < 2:
         draw.text(
             (WIDTH // 2, (DIVIDER_Y + HEIGHT) // 2),
-            "48-hour forecast data unavailable",
+            strings.get("mode_a.unavailable"),
             font=load_font(16, bold=True),
             fill=DARK_GRAY,
             anchor="mm",
@@ -285,7 +287,7 @@ def render_mode_a_lower(
     font_head = load_font(15, bold=True)
     font_leg = load_font(12, bold=True)
     draw.rectangle((8, head_y - 7, 12, head_y + 7), fill=BLUE)
-    draw.text((17, head_y), "Next 48 Hours", font=font_head, fill=DARK_BLUE, anchor="lm")
+    draw.text((17, head_y), strings.get("mode_a.title"), font=font_head, fill=DARK_BLUE, anchor="lm")
 
     # Optional total snow/rain summary right next to title
     total_snow = sum(float(p.get("snowfall") or 0.0) for p in hourly)
@@ -293,18 +295,18 @@ def render_mode_a_lower(
     hx = 138
     if total_snow > 0:
         draw_snowflake(draw, hx + 5, head_y, 5.0, color=BLUE, width=2)
-        st = f" {fmt_snowfall_mm(total_snow, units)} snow"
+        st = strings.get("mode_a.snow_summary", amount=fmt_snowfall_mm(total_snow, units))
         draw.text((hx + 12, head_y), st, font=load_font(13, bold=True), fill=DARK_BLUE, anchor="lm")
     elif total_rain >= 0.5:
-        rt = f"Rain {fmt_precip_mm(total_rain, units)}"
+        rt = strings.get("mode_a.rain_summary", amount=fmt_precip_mm(total_rain, units))
         draw.text((hx, head_y), rt, font=load_font(13, bold=True), fill=BLUE, anchor="lm")
 
     # Compact legend on the right
     lx = PLOT_X1
     # Gust ramp swatch
     for label, swatches in (
-        ("Gusts", (YELLOW, ORANGE, RED)),
-        ("Precip %", (PRECIP_LOW, PRECIP_MED, PRECIP_HIGH)),
+        (strings.get("mode_a.legend_gusts"), (YELLOW, ORANGE, RED)),
+        (strings.get("mode_a.legend_precip"), (PRECIP_LOW, PRECIP_MED, PRECIP_HIGH)),
     ):
         lb = draw.textbbox((0, 0), label, font=font_leg)
         lw = lb[2] - lb[0]
@@ -317,18 +319,20 @@ def render_mode_a_lower(
         lx -= 10
 
     # Feels dashed swatch
-    fb = draw.textbbox((0, 0), "Feels", font=font_leg)
+    feels_lbl = strings.get("mode_a.legend_feels")
+    fb = draw.textbbox((0, 0), feels_lbl, font=font_leg)
     fw = fb[2] - fb[0]
-    draw.text((lx, head_y), "Feels", font=font_leg, fill=BLACK, anchor="rm")
+    draw.text((lx, head_y), feels_lbl, font=font_leg, fill=BLACK, anchor="rm")
     lx -= fw + 4
     draw.line((lx - 14, head_y, lx - 9, head_y), fill=BLACK, width=2)
     draw.line((lx - 6, head_y, lx - 1, head_y), fill=BLACK, width=2)
     lx -= 24
 
     # Temp solid red swatch
-    tb = draw.textbbox((0, 0), "Temp", font=font_leg)
+    temp_lbl = strings.get("mode_a.legend_temp")
+    tb = draw.textbbox((0, 0), temp_lbl, font=font_leg)
     tw = tb[2] - tb[0]
-    draw.text((lx, head_y), "Temp", font=font_leg, fill=BLACK, anchor="rm")
+    draw.text((lx, head_y), temp_lbl, font=font_leg, fill=BLACK, anchor="rm")
     lx -= tw + 4
     draw.line((lx - 14, head_y, lx, head_y), fill=RED, width=3)
 
@@ -460,7 +464,7 @@ def render_mode_a_lower(
         x_of,
         y0=precip_y0,
         height=precip_h,
-        label="Precip",
+        label=strings.get("mode_a.strip_precip"),
         units=units,
         show_snow_badge=True,
     )
@@ -471,6 +475,6 @@ def render_mode_a_lower(
         x_of,
         y0=gust_y0,
         height=gust_h,
-        label="Gusts",
+        label=strings.get("mode_a.strip_gusts"),
     )
     draw_time_axis(draw, hourly, times, x_of, tz, y_text=axis_y, tick_top=gust_y0 + gust_h)

@@ -13,6 +13,7 @@ from weather_inky.buttons import ButtonInterface
 from weather_inky.config import Config
 from weather_inky.display import Display
 from weather_inky.fetcher import FetchResult, fetch_snapshot
+from weather_inky.i18n import DEFAULT_STRINGS, Strings, load_strings
 from weather_inky.renderer import LOWER_HALF_REGION, render_error_screen, render_weather
 from weather_inky.snapshot import snapshot_age_minutes
 from weather_inky.state import DisplayState, load_state, save_state
@@ -35,12 +36,16 @@ class WeatherInkyApp:
         *,
         clock: Callable[[], datetime] = _utc_now,
         fetcher: Callable[..., FetchResult] = fetch_snapshot,
+        strings: Strings | None = None,
     ) -> None:
         self.config = config
         self.display = display
         self.buttons = buttons
         self._clock = clock
         self._fetcher = fetcher
+        self.strings: Strings = strings if strings is not None else (
+            load_strings(config.strings_file) if config.strings_file is not None else DEFAULT_STRINGS
+        )
 
         self.state: DisplayState = load_state(config.state_file)
         if self.state.mode is None:
@@ -116,7 +121,7 @@ class WeatherInkyApp:
         if self.current_snapshot is None:
             err_msg = result.error or "No snapshot available"
             logger.error("No weather snapshot or cache available: %s", err_msg)
-            img = render_error_screen(err_msg, self.config.source)
+            img = render_error_screen(err_msg, self.config.source, strings=self.strings)
             self._draw_full(img)
             self.state.last_rendered_mode = None
             self.state.last_rendered_offline = True
@@ -164,6 +169,7 @@ class WeatherInkyApp:
             art_color_boost=self.config.art_color_boost,
             art_contrast=self.config.art_contrast,
             art_night_shadow_lift=self.config.art_night_shadow_lift,
+            strings=self.strings,
         )
 
         can_partial = (

@@ -11,6 +11,7 @@ import sys
 from weather_inky.app import WeatherInkyApp
 from weather_inky.config import ConfigError, DEFAULT_CONFIG_PATH, load_config
 from weather_inky.fetcher import fetch_snapshot
+from weather_inky.i18n import load_strings
 from weather_inky.palette import simulate_spectra6
 from weather_inky.renderer import render_error_screen, render_weather
 
@@ -109,7 +110,8 @@ def main(argv: list[str] | None = None) -> int:
     }
     try:
         config = load_config(config_path, overrides=overrides)
-    except ConfigError as exc:
+        strings = load_strings(config.strings_file)
+    except (ConfigError, ValueError) as exc:
         print(f"Configuration error: {exc}", file=sys.stderr)
         return 2
 
@@ -127,6 +129,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  rotation:            {config.rotation}")
         print(f"  state_file:          {config.state_file}")
         print(f"  cache_file:          {config.cache_file}")
+        print(f"  strings_file:        {config.strings_file or '(built-in en)'}")
         return 0
 
     if args.render_png is not None:
@@ -138,7 +141,7 @@ def main(argv: list[str] | None = None) -> int:
             timeout=config.http_timeout_seconds,
         )
         if result.snapshot is None:
-            img = render_error_screen(result.error or "No data", config.source)
+            img = render_error_screen(result.error or "No data", config.source, strings=strings)
         else:
             # For offline previews of historical fixtures, default reference clock to snapshot time
             # unless user wants real-time staleness.
@@ -162,6 +165,7 @@ def main(argv: list[str] | None = None) -> int:
                 art_color_boost=config.art_color_boost,
                 art_contrast=config.art_contrast,
                 art_night_shadow_lift=config.art_night_shadow_lift,
+                strings=strings,
             )
 
         if args.dither_preview:

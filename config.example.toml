@@ -57,3 +57,8 @@ http_timeout_seconds = 15
 # Where to persist state and cached snapshot fallback across reboots/outages.
 # state_file = "~/.local/state/weather_inky/state.json"
 # cache_file = "~/.local/state/weather_inky/weather_cache.json"
+
+# Optional path to a TOML file overriding UI text strings (for i18n/custom labels).
+# See weather_inky/assets/i18n/en.toml for all available sections and keys.
+# Missing keys automatically fall back to the bundled English defaults.
+# strings_file = "~/.config/weather_inky/strings.toml"

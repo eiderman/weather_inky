@@ -7,6 +7,7 @@ from typing import Any
 
 from PIL import Image, ImageDraw
 
+from weather_inky.i18n import DEFAULT_STRINGS, Strings
 from weather_inky.icons import draw_snowflake, load_weather_art
 from weather_inky.palette import (
     AMBER,
@@ -54,6 +55,7 @@ def _draw_compact_48h_bars(
     snapshot: dict[str, Any],
     *,
     units: str,
+    strings: Strings = DEFAULT_STRINGS,
 ) -> int:
     """Draw the 3-bar 48h summary (Time/High-Low/Alerts + Precip + Gusts) and return bottom y."""
     tz = snapshot_tz(snapshot)
@@ -75,7 +77,7 @@ def _draw_compact_48h_bars(
     if len(parsed) < 2:
         draw.text(
             (WIDTH // 2, bar1_y0 + 24),
-            "48-hour timeline unavailable",
+            strings.get("mode_b.unavailable"),
             font=load_font(12, bold=True),
             fill=DARK_GRAY,
             anchor="mm",
@@ -91,7 +93,7 @@ def _draw_compact_48h_bars(
         return PLOT_X0 + ((dt - t_min).total_seconds() / t_span) * PLOT_W
 
     # Bar 1: Yellow (day) / Grey (night) shading + warning overlay + High/Low temps
-    draw.text((PLOT_X0 - 5, bar1_y0 + bar1_h // 2), "48h", font=load_font(12, bold=True), fill=BLACK, anchor="rm")
+    draw.text((PLOT_X0 - 5, bar1_y0 + bar1_h // 2), strings.get("mode_b.bar_48h"), font=load_font(12, bold=True), fill=BLACK, anchor="rm")
     for seg_start, seg_end, is_day in build_day_night_segments(snapshot, t_min, t_max):
         sx0 = max(PLOT_X0, int(round(x_of(seg_start))))
         sx1 = min(PLOT_X1, int(round(x_of(seg_end))))
@@ -124,9 +126,9 @@ def _draw_compact_48h_bars(
     markers: list[tuple[float, str, tuple[int, int, int]]] = []
     for ext in compute_hourly_band_extremes(snapshot, hourly, times, tz, units=units, min_hours=4):
         if ext.is_high:
-            markers.append((x_of(times[ext.idx]), f"H {ext.val}°", RED))
+            markers.append((x_of(times[ext.idx]), strings.get("mode_b.high_label", temp=ext.val), RED))
         else:
-            markers.append((x_of(times[ext.idx]), f"L {ext.val}°", DARK_BLUE))
+            markers.append((x_of(times[ext.idx]), strings.get("mode_b.low_label", temp=ext.val), DARK_BLUE))
     markers.sort(key=lambda m: m[0])
 
     placed_right = PLOT_X0 + 2
@@ -155,7 +157,7 @@ def _draw_compact_48h_bars(
         x_of,
         y0=precip_y0,
         height=precip_h,
-        label="Prcp",
+        label=strings.get("mode_b.strip_precip"),
         units=units,
         show_snow_badge=False,
     )
@@ -168,7 +170,7 @@ def _draw_compact_48h_bars(
         x_of,
         y0=gust_y0,
         height=gust_h,
-        label="Gust",
+        label=strings.get("mode_b.strip_gusts"),
     )
 
     draw_time_axis(
@@ -215,6 +217,7 @@ def _draw_forecast_tile(
     art_color_boost: float = 1.35,
     art_contrast: float = 1.12,
     art_night_shadow_lift: float = 0.15,
+    strings: Strings = DEFAULT_STRINGS,
 ) -> None:
     """Draw a single compact Day or Night visual tile with no word description."""
     art = load_weather_art(
@@ -257,7 +260,7 @@ def _draw_forecast_tile(
     if gust_tier in ("windy", "strong"):
         w_bg = RED if gust_tier == "strong" else ORANGE
         draw.rectangle((x + w - 22, y + h - 17, x + w - 3, y + h - 3), fill=w_bg, outline=WHITE, width=1)
-        draw.text((x + w - 12, y + h - 10), "W", font=load_font(10, bold=True), fill=WHITE, anchor="mm")
+        draw.text((x + w - 12, y + h - 10), strings.get("mode_b.wind_badge"), font=load_font(10, bold=True), fill=WHITE, anchor="mm")
 
     # Bottom-left: crisp bold temperature numeral (artwork keeps bottom-left dark)
     font_temp = load_font(20 if h >= 82 else 18, bold=True)
@@ -282,19 +285,20 @@ def render_mode_b_lower(
     art_color_boost: float = 1.35,
     art_contrast: float = 1.12,
     art_night_shadow_lift: float = 0.15,
+    strings: Strings = DEFAULT_STRINGS,
 ) -> None:
     """Render Mode B's lower half: 3-bar 48h strip + visual multi-day Day/Night tiles."""
     draw = crisp_draw(img)
     draw.rectangle((0, DIVIDER_Y + 1, WIDTH - 1, HEIGHT - 1), fill=WHITE)
 
-    next_y = _draw_compact_48h_bars(draw, snapshot, units=units)
+    next_y = _draw_compact_48h_bars(draw, snapshot, units=units, strings=strings)
 
     tz = snapshot_tz(snapshot)
-    days = build_forecast_days(snapshot, tz, max_days=forecast_days)
+    days = build_forecast_days(snapshot, tz, max_days=forecast_days, strings=strings)
     if not days:
         draw.text(
             (WIDTH // 2, (next_y + HEIGHT) // 2),
-            "Multi-day forecast unavailable",
+            strings.get("mode_b.forecast_unavailable"),
             font=load_font(15, bold=True),
             fill=DARK_GRAY,
             anchor="mm",
@@ -362,6 +366,7 @@ def render_mode_b_lower(
                 art_color_boost=art_color_boost,
                 art_contrast=art_contrast,
                 art_night_shadow_lift=art_night_shadow_lift,
+                strings=strings,
             )
 
         # Night tile
@@ -386,4 +391,5 @@ def render_mode_b_lower(
             art_color_boost=art_color_boost,
             art_contrast=art_contrast,
             art_night_shadow_lift=art_night_shadow_lift,
+            strings=strings,
         )

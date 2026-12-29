@@ -7,6 +7,7 @@ from typing import Any
 
 from PIL import Image
 
+from weather_inky.i18n import DEFAULT_STRINGS, Strings
 from weather_inky.icons import (
     draw_alert_glyph,
     draw_moon_phase,
@@ -83,6 +84,7 @@ def render_top_bar(
     stale_minutes: int = 75,
     offline: bool = False,
     now_utc: datetime | None = None,
+    strings: Strings = DEFAULT_STRINGS,
 ) -> None:
     """Draw either the narrow active-alert overlay or the calm header bar at y=0..26."""
     draw = crisp_draw(img)
@@ -94,9 +96,9 @@ def render_top_bar(
     is_stale = age_min > stale_minutes
     time_str = fmt_local_time_compact(gen_dt, tz) if gen_dt else "—"
     if offline:
-        status_str = f"OFFLINE {time_str}"
+        status_str = strings.get("top_bar.offline", time=time_str)
     elif is_stale:
-        status_str = f"STALE {time_str}"
+        status_str = strings.get("top_bar.stale", time=time_str)
     else:
         status_str = time_str
 
@@ -122,7 +124,7 @@ def render_top_bar(
         if primary.tone == "hazard" and opp_alerts:
             opp = opp_alerts[0]
             opp_bg, opp_fg = _alert_colors(opp)
-            opp_label = "AURORA" if opp.icon_key == "aurora" else "METEORS"
+            opp_label = strings.get("top_bar.chip_aurora" if opp.icon_key == "aurora" else "top_bar.chip_meteors")
             ob = draw.textbbox((0, 0), opp_label, font=font_small)
             ow = (ob[2] - ob[0]) + 14
             ox0 = right_x - ow
@@ -136,9 +138,9 @@ def render_top_bar(
         until_str = fmt_local_day_time(primary.valid_until, tz) if primary.valid_until else ""
         parts = [primary.title.upper()]
         if until_str:
-            parts.append(f"til {until_str}")
+            parts.append(strings.get("top_bar.until", time=until_str))
         if remaining_count > 0:
-            parts.append(f"+{remaining_count} more")
+            parts.append(strings.get("top_bar.more_alerts", count=remaining_count))
         headline = " · ".join(parts)
         max_w = max(40, right_x - 32)
         fitted = truncate_text(draw, headline, font_bold, max_w)
@@ -150,7 +152,7 @@ def render_top_bar(
     draw.line((0, TOP_BAR_H - 1, WIDTH - 1, TOP_BAR_H - 1), fill=DARK_BLUE, width=1)
 
     loc = snapshot.get("location") or {}
-    site_name = str(loc.get("name") or "Weather")
+    site_name = str(loc.get("name") or strings.get("top_bar.default_site_name"))
     elev = fmt_elev(loc.get("elevation"), units)
     left_title = f"{site_name} · {elev}" if elev else site_name
     draw.text((8, TOP_BAR_H // 2), left_title, font=font_bold, fill=WHITE, anchor="lm")
@@ -163,7 +165,13 @@ def render_top_bar(
         draw.rectangle((right_x - sw, 3, right_x, TOP_BAR_H - 4), fill=YELLOW, outline=BLACK, width=1)
         draw.text((right_x - sw // 2, TOP_BAR_H // 2), status_str, font=font_small, fill=BLACK, anchor="mm")
     else:
-        draw.text((right_x, TOP_BAR_H // 2), f"Updated {status_str}", font=font_small, fill=WHITE, anchor="rm")
+        draw.text(
+            (right_x, TOP_BAR_H // 2),
+            strings.get("top_bar.updated", time=status_str),
+            font=font_small,
+            fill=WHITE,
+            anchor="rm",
+        )
 
 
 def _hero_frame_color(base_icon: str, is_night: bool) -> tuple[int, int, int]:
@@ -182,6 +190,7 @@ def _draw_hero_card(
     art_color_boost: float = 1.35,
     art_contrast: float = 1.12,
     art_night_shadow_lift: float = 0.15,
+    strings: Strings = DEFAULT_STRINGS,
 ) -> None:
     """Draw the 238x178 (4:3) current conditions artwork hero card."""
     x0, y0 = 8, TOP_HALF_Y
@@ -205,7 +214,7 @@ def _draw_hero_card(
     draw.rectangle((x0, y0, x0 + w - 1, y0 + h - 1), outline=frame_color, width=2)
 
     # Top-left: condition description with deep-navy pill backdrop for vivid contrast.
-    desc = str(cur.get("weather_description") or wmo_short_label(cur.get("weather_code")))
+    desc = str(cur.get("weather_description") or wmo_short_label(cur.get("weather_code"), strings=strings))
     font_desc = load_font(14, bold=True)
     font_tag = load_font(12, bold=True)
 
@@ -246,11 +255,11 @@ def _draw_hero_card(
     feels_c = (cur.get("apparent_temperature") or {}).get("value")
     rh = cur.get("relative_humidity")
     dew = cur.get("dew_point")
-    sub_parts = [f"Feels {fmt_temp(feels_c, units, digits=0)}"]
+    sub_parts = [strings.get("hero.feels_like", temp=fmt_temp(feels_c, units, digits=0))]
     if rh is not None:
-        sub_parts.append(f"RH {round(rh)}%")
+        sub_parts.append(strings.get("hero.humidity", rh=round(rh)))
     if dew is not None:
-        sub_parts.append(f"Dew {fmt_temp(dew, units, digits=0)}")
+        sub_parts.append(strings.get("hero.dew_point", temp=fmt_temp(dew, units, digits=0)))
     sub_str = " · ".join(sub_parts)
     font_sub = load_font(13, bold=True)
     sub_fit = truncate_text(draw, sub_str, font_sub, w - 14)
@@ -272,6 +281,7 @@ def _draw_metric_tiles(
     *,
     units: str,
     smart_summer_uv: bool = True,
+    strings: Strings = DEFAULT_STRINGS,
 ) -> None:
     """Draw the 3x2 grid of 6 metric tiles (175x86 px each) beside the hero."""
     draw = crisp_draw(img)
@@ -285,12 +295,16 @@ def _draw_metric_tiles(
     wind = cur.get("wind") or {}
     w_speed = fmt_speed(wind.get("speed"), units)
     w_dir = f" {wind['direction_cardinal']}" if wind.get("direction_cardinal") else ""
-    _, w_term, w_tier = wind_gust_tier(wind.get("gusts"))
-    gust_detail = (
-        f"Gusts {fmt_speed(wind.get('gusts'), units)}" + (f" ({w_term})" if w_term else "")
-        if wind.get("gusts") is not None
-        else "No gusts reported"
-    )
+    _, w_term, w_tier = wind_gust_tier(wind.get("gusts"), strings=strings)
+    if wind.get("gusts") is not None:
+        g_speed = fmt_speed(wind.get("gusts"), units)
+        gust_detail = (
+            strings.get("tiles.wind_gusts_with_term", speed=g_speed, term=w_term)
+            if w_term
+            else strings.get("tiles.wind_gusts", speed=g_speed)
+        )
+    else:
+        gust_detail = strings.get("tiles.wind_no_gusts")
 
     # 2. Snow Depth (or UV & Solar in summer when snow depth == 0)
     snow_depth_m = (cur.get("snow_depth") or {}).get("value")
@@ -305,26 +319,30 @@ def _draw_metric_tiles(
         uv_accent = RED if (uv_val is not None and uv_val >= 8) else (AMBER if (uv_val is not None and uv_val >= 6) else YELLOW)
         tile2 = {
             "kind": "text",
-            "label": "UV & SOLAR",
+            "label": strings.get("tiles.uv_label"),
             "accent": uv_accent,
             "tag": "Meteo",
             "tag_bg": None,
-            "value": f"UV {uv_val:.1f}" if uv_val is not None else "—",
+            "value": strings.get("tiles.uv_value", value=f"{uv_val:.1f}") if uv_val is not None else "—",
             "value_color": RED if (uv_val is not None and uv_val >= 8) else (AMBER if (uv_val is not None and uv_val >= 6) else BLACK),
-            "detail": f"{round(rad)} W/m²" if rad is not None else "Solar radiation",
+            "detail": f"{round(rad)} W/m²" if rad is not None else strings.get("tiles.uv_solar_fallback"),
         }
     else:
         hist_depth = (snowpack.get("historical_comparison") or {}).get("snow_depth") or {}
         delta_24 = (snowpack.get("deltas") or {}).get("snow_depth_24h")
         if snow_depth_m and hist_depth.get("percent_of_median") is not None:
-            snow_detail = f"{round(hist_depth['percent_of_median'])}% med ({fmt_snow_depth(hist_depth.get('median'), units)})"
+            snow_detail = strings.get(
+                "tiles.snow_pct_median",
+                pct=round(hist_depth["percent_of_median"]),
+                median=fmt_snow_depth(hist_depth.get("median"), units),
+            )
         elif delta_24 is not None:
-            snow_detail = f"24h: {fmt_snow_depth(delta_24, units, signed=True)}"
+            snow_detail = strings.get("tiles.snow_24h", delta=fmt_snow_depth(delta_24, units, signed=True))
         else:
-            snow_detail = "Observed snowpack"
+            snow_detail = strings.get("tiles.snow_observed")
         tile2 = {
             "kind": "snow" if (snow_depth_m or 0) > 0 else "text",
-            "label": "SNOW DEPTH",
+            "label": strings.get("tiles.snow_label"),
             "accent": BLUE,
             "tag": source_short_tag((cur.get("snow_depth") or {}).get("source")),
             "tag_bg": None,
@@ -338,50 +356,54 @@ def _draw_metric_tiles(
     p_yest = (cur.get("precip_yesterday") or {}).get("value")
     tile3 = {
         "kind": "text",
-        "label": "PRECIP TODAY",
+        "label": strings.get("tiles.precip_label"),
         "accent": BLUE,
         "tag": source_short_tag((cur.get("precip_today") or {}).get("source")),
         "tag_bg": None,
         "value": fmt_precip_mm(p_today, units),
         "value_color": BLUE if (p_today or 0) > 0 else BLACK,
-        "detail": f"Yest: {fmt_precip_mm(p_yest, units)}",
+        "detail": strings.get("tiles.precip_yesterday", amount=fmt_precip_mm(p_yest, units)),
     }
 
     # 4. Tonight's Aurora
     tonight_kp = find_tonight_peak_kp(snapshot)
     kp_val = tonight_kp.get("kp") if tonight_kp else (snapshot.get("aurora") or {}).get("observed_kp")
-    kp_label, kp_t = kp_tier(kp_val)
+    kp_label, kp_t = kp_tier(kp_val, strings=strings)
     kp_color = RED if kp_t == "storm" else (GREEN if kp_t in ("g1", "active") else BLACK)
     kp_time = parse_utc(tonight_kp.get("time_utc")) if tonight_kp else None
-    kp_detail = f"Peak ~{fmt_local_time_compact(kp_time, tz, include_minutes=False)}" if kp_time else "Observed Kp"
+    kp_detail = (
+        strings.get("tiles.aurora_peak", time=fmt_local_time_compact(kp_time, tz, include_minutes=False))
+        if kp_time
+        else strings.get("tiles.aurora_observed")
+    )
     tile4 = {
         "kind": "text",
-        "label": "TONIGHT AURORA",
+        "label": strings.get("tiles.aurora_label"),
         "accent": RED if kp_t == "storm" else GREEN,
         "tag": kp_label,
         "tag_bg": GREEN if kp_t in ("g1", "storm") else None,
-        "value": f"Kp {kp_val:.1f}" if kp_val is not None else "—",
+        "value": strings.get("tiles.aurora_value", value=f"{kp_val:.1f}") if kp_val is not None else "—",
         "value_color": kp_color if kp_val is not None else BLACK,
         "detail": kp_detail,
     }
 
     # 5. Air Quality
     aqi_val = aq.get("us_aqi")
-    aq_label, aq_t = aqi_tier(aqi_val)
+    aq_label, aq_t = aqi_tier(aqi_val, strings=strings)
     aq_color = RED if aq_t == "bad" else (AMBER if aq_t == "warn" else GREEN)
     aq_accent = RED if aq_t == "bad" else (YELLOW if aq_t == "warn" else GREEN)
     aq_tag_bg = RED if aq_t == "bad" else (YELLOW if aq_t == "warn" else None)
     pm25 = aq.get("pm2_5")
     tile5 = {
         "kind": "text",
-        "label": "AIR QUALITY",
+        "label": strings.get("tiles.aqi_label"),
         "accent": aq_accent,
         "tag": aq_label,
         "tag_bg": aq_tag_bg,
         "tag_color": GREEN if aq_t == "good" else BLACK,
-        "value": f"AQI {round(aqi_val)}" if aqi_val is not None else "—",
+        "value": strings.get("tiles.aqi_value", value=round(aqi_val)) if aqi_val is not None else "—",
         "value_color": aq_color if aqi_val is not None else BLACK,
-        "detail": f"PM2.5 {pm25:.1f} µg/m³" if pm25 is not None else "",
+        "detail": strings.get("tiles.aqi_pm25", value=f"{pm25:.1f}") if pm25 is not None else "",
     }
 
     # 6. Moon Phase
@@ -390,16 +412,16 @@ def _draw_metric_tiles(
     moon_rise = parse_utc(sm.get("moonrise_utc"))
     moon_set = parse_utc(sm.get("moonset_utc"))
     if moon_rise:
-        moon_detail = f"Rise {fmt_local_time_compact(moon_rise, tz)}"
+        moon_detail = strings.get("tiles.moon_rise", time=fmt_local_time_compact(moon_rise, tz))
     elif moon_set:
-        moon_detail = f"Set {fmt_local_time_compact(moon_set, tz)}"
+        moon_detail = strings.get("tiles.moon_set", time=fmt_local_time_compact(moon_set, tz))
     else:
         moon_detail = ""
     tile6 = {
         "kind": "moon",
-        "label": "MOON PHASE",
+        "label": strings.get("tiles.moon_label"),
         "accent": YELLOW,
-        "tag": f"{round(moon_pct)}% lit" if moon_pct is not None else "",
+        "tag": strings.get("tiles.moon_lit", pct=round(moon_pct)) if moon_pct is not None else "",
         "tag_bg": None,
         "value": moon_name,
         "phase_days": sm.get("moon_phase_days"),
@@ -416,7 +438,7 @@ def _draw_metric_tiles(
     tiles = [
         {
             "kind": "wind",
-            "label": "WIND / GUSTS",
+            "label": strings.get("tiles.wind_label"),
             "accent": wind_accent,
             "tag": source_short_tag(wind.get("source")),
             "tag_bg": None,
@@ -503,6 +525,7 @@ def render_shared_top(
     art_color_boost: float = 1.35,
     art_contrast: float = 1.12,
     art_night_shadow_lift: float = 0.15,
+    strings: Strings = DEFAULT_STRINGS,
 ) -> None:
     """Render the shared top bar, current conditions hero, 6 tiles, and divider."""
     render_top_bar(
@@ -513,6 +536,7 @@ def render_shared_top(
         stale_minutes=stale_minutes,
         offline=offline,
         now_utc=now_utc,
+        strings=strings,
     )
     _draw_hero_card(
         img,
@@ -521,8 +545,9 @@ def render_shared_top(
         art_color_boost=art_color_boost,
         art_contrast=art_contrast,
         art_night_shadow_lift=art_night_shadow_lift,
+        strings=strings,
     )
-    _draw_metric_tiles(img, snapshot, units=units, smart_summer_uv=smart_summer_uv)
+    _draw_metric_tiles(img, snapshot, units=units, smart_summer_uv=smart_summer_uv, strings=strings)
 
     draw = crisp_draw(img)
     draw.line((8, DIVIDER_Y, WIDTH - 9, DIVIDER_Y), fill=BLUE, width=2)

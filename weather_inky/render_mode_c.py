@@ -7,6 +7,7 @@ from typing import Any
 
 from PIL import Image
 
+from weather_inky.i18n import DEFAULT_STRINGS, Strings
 from weather_inky.icons import draw_alert_glyph
 from weather_inky.palette import (
     ALERT_OPP_TINT,
@@ -43,6 +44,7 @@ def render_mode_c(
     stale_minutes: int = 75,
     offline: bool = False,
     now_utc: datetime | None = None,
+    strings: Strings = DEFAULT_STRINGS,
 ) -> None:
     """Render Mode C full-screen detail view (Alerts + SNOTEL Snowpack + 3-Night Sky)."""
     draw = crisp_draw(img)
@@ -56,6 +58,7 @@ def render_mode_c(
         stale_minutes=stale_minutes,
         offline=offline,
         now_utc=now_utc,
+        strings=strings,
     )
 
     tz = snapshot_tz(snapshot)
@@ -70,7 +73,7 @@ def render_mode_c(
 
     # 1. Active Alerts Summary (compact, up to 3 alerts)
     if alerts:
-        draw.text((10, y), f"ACTIVE ALERTS ({len(alerts)})", font=font_sec, fill=BLACK, anchor="la")
+        draw.text((10, y), strings.get("mode_c.active_alerts", count=len(alerts)), font=font_sec, fill=BLACK, anchor="la")
         y += 20
         shown = alerts[:3]
         for alert in shown:
@@ -91,7 +94,7 @@ def render_mode_c(
             zones = f" [{', '.join(alert.zones)}]" if alert.zones else ""
             title_line = f"{alert.title}{zones}"
             if until:
-                title_line += f" · until {until}"
+                title_line += f" · {strings.get('mode_c.until', time=until)}"
             draw.text(
                 (44, y + 6),
                 truncate_text(draw, title_line, font_bold, WIDTH - 62),
@@ -99,14 +102,19 @@ def render_mode_c(
                 fill=BLACK,
                 anchor="la",
             )
-            summary = truncate_text(draw, alert.summary or "Check web dashboard for details.", font_sm, WIDTH - 62)
+            summary = truncate_text(
+                draw,
+                alert.summary or strings.get("mode_c.alert_fallback_summary"),
+                font_sm,
+                WIDTH - 62,
+            )
             draw.text((44, y + 23), summary, font=font_sm, fill=BLACK, anchor="la")
             y += box_h + 6
 
         if len(alerts) > 3:
             draw.text(
                 (10, y),
-                f"+ {len(alerts) - 3} additional alert(s) — check web dashboard for full text",
+                strings.get("mode_c.more_alerts", count=len(alerts) - 3),
                 font=font_sm,
                 fill=RED,
                 anchor="la",
@@ -124,30 +132,34 @@ def render_mode_c(
     deltas = sp.get("deltas") or {}
     hist = sp.get("historical_comparison") or {}
 
-    draw.text((10, body_top), "OBSERVED SNOWPACK (SNOTEL)", font=font_sec, fill=BLACK, anchor="la")
+    draw.text((10, body_top), strings.get("mode_c.snowpack_title"), font=font_sec, fill=BLACK, anchor="la")
     sy = body_top + 22
     if sc:
         cards = [
             (
-                "Snow Depth",
+                strings.get("mode_c.snow_depth"),
                 fmt_snow_depth(sc.get("snow_depth"), units),
                 f"24h {fmt_snow_depth(deltas.get('snow_depth_24h'), units, signed=True)} · 72h {fmt_snow_depth(deltas.get('snow_depth_72h'), units, signed=True)}",
             ),
             (
-                "Snow Water Equiv",
+                strings.get("mode_c.swe"),
                 fmt_precip_mm(sc.get("swe"), units),
                 f"24h {fmt_precip_mm(deltas.get('swe_24h'), units, signed=True)} · 72h {fmt_precip_mm(deltas.get('swe_72h'), units, signed=True)}",
             ),
             (
-                "Recent Precip",
+                strings.get("mode_c.recent_precip"),
                 fmt_precip_mm(deltas.get("precip_24h"), units),
                 f"48h {fmt_precip_mm(deltas.get('precip_48h'), units)} · 72h {fmt_precip_mm(deltas.get('precip_72h'), units)}",
             ),
             (
-                "Water Year",
+                strings.get("mode_c.water_year"),
                 fmt_precip_mm(sc.get("water_year_precip"), units),
                 (
-                    f"{round(hist['precip']['percent_of_median'])}% of med ({fmt_precip_mm(hist['precip'].get('median'), units)})"
+                    strings.get(
+                        "mode_c.pct_of_median",
+                        pct=round(hist["precip"]["percent_of_median"]),
+                        median=fmt_precip_mm(hist["precip"].get("median"), units),
+                    )
                     if isinstance(hist.get("precip"), dict) and hist["precip"].get("percent_of_median") is not None
                     else str(sc.get("station_triplet") or "")
                 ),
@@ -170,12 +182,12 @@ def render_mode_c(
                 anchor="lm",
             )
     else:
-        draw.text((10, sy + 10), "SNOTEL snowpack data unavailable.", font=font_reg, fill=DARK_GRAY, anchor="la")
+        draw.text((10, sy + 10), strings.get("mode_c.snowpack_unavailable"), font=font_reg, fill=DARK_GRAY, anchor="la")
 
     # Right Column: Night Sky & Aurora (Next 3 Nights)
-    draw.text((mid_x + 8, body_top), "NIGHT SKY & AURORA (DARK HOURS)", font=font_sec, fill=BLACK, anchor="la")
+    draw.text((mid_x + 8, body_top), strings.get("mode_c.night_sky_title"), font=font_sec, fill=BLACK, anchor="la")
     ny = body_top + 22
-    nights = build_night_sky_cards(snapshot, tz, max_nights=3)
+    nights = build_night_sky_cards(snapshot, tz, max_nights=3, strings=strings)
     col_w = WIDTH - mid_x - 18
     if nights:
         card_h = max(44, min(56, (body_bottom - ny - 36) // len(nights) - 6))
@@ -190,13 +202,13 @@ def render_mode_c(
             )
             draw.rectangle((mid_x + 8, ny, mid_x + 12, ny + card_h), fill=GREEN if hl else BLUE)
             kp_c = RED if card.kp_tier_key == "storm" else (GREEN if card.kp_tier_key in ("g1", "active") else BLACK)
-            kp_txt = f"Kp {card.peak_kp:.1f} ({card.peak_time_str})" if card.peak_kp is not None else "No Kp"
+            kp_txt = f"Kp {card.peak_kp:.1f} ({card.peak_time_str})" if card.peak_kp is not None else strings.get("mode_c.no_kp")
             draw.text((mid_x + 18, ny + 6), f"{card.title}  {card.window_str}", font=font_bold, fill=BLACK, anchor="la")
             draw.text((mid_x + col_w, ny + 6), kp_txt, font=font_bold, fill=kp_c, anchor="ra")
 
             meta_parts = [card.kp_label]
             if card.avg_cloud_pct is not None:
-                meta_parts.append(f"~{round(card.avg_cloud_pct)}% clouds")
+                meta_parts.append(strings.get("mode_c.clouds", pct=round(card.avg_cloud_pct)))
             if card.meteor_names:
                 meta_parts.append("★ " + ", ".join(card.meteor_names))
             draw.text(
@@ -214,13 +226,13 @@ def render_mode_c(
     ov = aurora.get("ovation") or {}
     astro_bits = []
     if aurora.get("observed_kp") is not None:
-        astro_bits.append(f"Obs Kp {aurora['observed_kp']:.1f}")
+        astro_bits.append(strings.get("mode_c.obs_kp", value=f"{aurora['observed_kp']:.1f}"))
     if sw.get("bz_gsm_nt") is not None:
-        astro_bits.append(f"Bz {sw['bz_gsm_nt']:.1f} nT")
+        astro_bits.append(strings.get("mode_c.bz", value=f"{sw['bz_gsm_nt']:.1f}"))
     if sw.get("speed_kms") is not None:
         astro_bits.append(f"{round(sw['speed_kms'])} km/s")
     if ov.get("north_horizon_max_probability") is not None:
-        astro_bits.append(f"OVATION N {round(ov['north_horizon_max_probability'])}%")
+        astro_bits.append(strings.get("mode_c.ovation_north", pct=round(ov["north_horizon_max_probability"])))
     if astro_bits and ny + 14 <= body_bottom:
         draw.text(
             (mid_x + 8, ny + 4),
@@ -239,9 +251,10 @@ def render_mode_c(
         if isinstance(info, dict) and info.get("status") != "disabled"
     ]
     issues = collect_source_errors(snapshot)
-    left_status = "  ".join(src_parts) if src_parts else "Sources unknown"
+    left_status = "  ".join(src_parts) if src_parts else strings.get("mode_c.sources_unknown")
     if issues:
-        left_status += f"  ({len(issues)} warning{'s' if len(issues) != 1 else ''})"
+        warn_key = "mode_c.warning_singular" if len(issues) == 1 else "mode_c.warning_plural"
+        left_status += f"  ({strings.get(warn_key, count=len(issues))})"
     draw.text(
         (10, HEIGHT - 11),
         truncate_text(draw, left_status, font_sm, WIDTH - 150),
@@ -251,7 +264,7 @@ def render_mode_c(
     )
     draw.text(
         (WIDTH - 10, HEIGHT - 11),
-        "D: Refresh now",
+        strings.get("mode_c.button_d_hint"),
         font=load_font(12, bold=True),
         fill=BLACK,
         anchor="rm",

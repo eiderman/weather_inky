@@ -7,6 +7,7 @@ from typing import Any
 
 from PIL import Image
 
+from weather_inky.i18n import DEFAULT_STRINGS, Strings
 from weather_inky.palette import BLACK, DARK_GRAY, HEIGHT, RED, WHITE, WIDTH, crisp_draw, load_font, truncate_text
 from weather_inky.render_mode_a import render_mode_a_lower
 from weather_inky.render_mode_b import render_mode_b_lower
@@ -29,6 +30,7 @@ def render_weather(
     art_color_boost: float = 1.35,
     art_contrast: float = 1.12,
     art_night_shadow_lift: float = 0.15,
+    strings: Strings = DEFAULT_STRINGS,
 ) -> Image.Image:
     """Render an 800x480 RGB image for the requested display mode ('A', 'B', or 'C')."""
     mode_up = mode.upper()
@@ -42,6 +44,7 @@ def render_weather(
             stale_minutes=stale_minutes,
             offline=offline,
             now_utc=now_utc,
+            strings=strings,
         )
         return img
 
@@ -57,6 +60,7 @@ def render_weather(
         art_color_boost=art_color_boost,
         art_contrast=art_contrast,
         art_night_shadow_lift=art_night_shadow_lift,
+        strings=strings,
     )
 
     if mode_up == "B":
@@ -68,30 +72,36 @@ def render_weather(
             art_color_boost=art_color_boost,
             art_contrast=art_contrast,
             art_night_shadow_lift=art_night_shadow_lift,
+            strings=strings,
         )
     else:
-        render_mode_a_lower(img, snapshot, units=units)
+        render_mode_a_lower(img, snapshot, units=units, strings=strings)
 
     return img
 
 
-def render_error_screen(message: str, source: str) -> Image.Image:
+def render_error_screen(
+    message: str,
+    source: str,
+    *,
+    strings: Strings = DEFAULT_STRINGS,
+) -> Image.Image:
     """Render a clear fallback screen when no weather snapshot or cache is available."""
     img = Image.new("RGB", (WIDTH, HEIGHT), WHITE)
     draw = crisp_draw(img)
     draw.rectangle((0, 0, WIDTH - 1, 32), fill=RED)
-    draw.text((12, 16), "WEATHER DATA UNAVAILABLE", font=load_font(16, bold=True), fill=WHITE, anchor="lm")
+    draw.text((12, 16), strings.get("error.banner"), font=load_font(16, bold=True), fill=WHITE, anchor="lm")
 
     draw.text(
         (WIDTH // 2, 180),
-        "Could not load weather.json",
+        strings.get("error.title"),
         font=load_font(26, bold=True),
         fill=BLACK,
         anchor="mm",
     )
     draw.text(
         (WIDTH // 2, 230),
-        truncate_text(draw, f"Source: {source}", load_font(14, bold=False), WIDTH - 60),
+        truncate_text(draw, strings.get("error.source", source=source), load_font(14, bold=False), WIDTH - 60),
         font=load_font(14, bold=False),
         fill=DARK_GRAY,
         anchor="mm",
@@ -105,7 +115,7 @@ def render_error_screen(message: str, source: str) -> Image.Image:
     )
     draw.text(
         (WIDTH // 2, 340),
-        "Press Button D to retry now, or waiting for next scheduled check.",
+        strings.get("error.hint"),
         font=load_font(14, bold=False),
         fill=BLACK,
         anchor="mm",
