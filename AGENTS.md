@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Low-power **Pimoroni Inky Impression 7.3" Spectra 6 (`800×480`)** multi-source weather display daemon, consuming `weather.json` from `eiderman/weatherstation` (default: local file `~/weatherstation-data/weather.json`) and reusing woodcut artwork from `eiderman/blewett_weather`.
+Low-power **Pimoroni Inky Impression 7.3" Spectra 6 (`800×480`)** multi-source weather display daemon, consuming `weather.json` from `eiderman/weather-feed` (default: local file `~/weather-feed-data/weather.json`) and reusing woodcut artwork from `eiderman/blewett_weather`.
 
 Read [design.md](./design.md) before changing layout, Spectra 6 rendering, icon grading, or hardware event-loop behavior.
 
@@ -30,9 +30,9 @@ python3 -m unittest discover -s tests -v
 python3 -m weather_inky --config config.example.toml --check-config
 
 # Offline PNG + Spectra 6 dithered visual QA
-python3 -m weather_inky --source ~/weatherstation-data/weather.json --mode A --render-png /tmp/a.png --dither-preview
-python3 -m weather_inky --source ~/weatherstation-data/weather.json --mode B --render-png /tmp/b.png --dither-preview
-python3 -m weather_inky --source ~/weatherstation-data/weather.json --mode C --render-png /tmp/c.png --dither-preview
+python3 -m weather_inky --source ~/weather-feed-data/weather.json --mode A --render-png /tmp/a.png --dither-preview
+python3 -m weather_inky --source ~/weather-feed-data/weather.json --mode B --render-png /tmp/b.png --dither-preview
+python3 -m weather_inky --source ~/weather-feed-data/weather.json --mode C --render-png /tmp/c.png --dither-preview
 
 # On Raspberry Pi (Pimoroni venv)
 ~/.virtualenvs/pimoroni/bin/python -m weather_inky --once -v

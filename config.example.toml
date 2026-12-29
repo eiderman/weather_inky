@@ -2,10 +2,10 @@
 # Copy to ~/.config/weather_inky/config.toml (or pass via --config).
 
 # Weather snapshot source: local file path (default) or HTTPS URL.
-# Local default matches `weatherstation/deploy/install.sh --local-only` (single-site):
-source = "~/weatherstation-data/weather.json"
+# Local default matches `weather-feed/deploy/install.sh --local-only` (single-site):
+source = "~/weather-feed-data/weather.json"
 # Multi-site local install:
-# source = "~/weatherstation-data/weather/<site-slug>.json"
+# source = "~/weather-feed-data/weather/<site-slug>.json"
 # Remote HTTPS alternative (raw.githubusercontent.com or GitHub Pages;
 # github.com/.../blob/... URLs are automatically converted to raw.githubusercontent.com):
 # source = "https://example.github.io/weather-pages/weather.json"

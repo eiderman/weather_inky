@@ -3,9 +3,9 @@
 Why `weather_inky` is shaped the way it is—mostly lessons taught the hard way by a slow, six-color piece of glass.
 
 ## 1. Why This Exists
-[`weatherstation`](https://github.com/eiderman/weatherstation) gathers multi-source telemetry—elevation-adjusted forecasts, NWS zones and alerts, optional local CWOP and SNOTEL snowpack, wildfire smoke, aurora, and meteor showers—into one static `weather.json`. A static web frontend (such as [`blewett_weather`](https://github.com/eiderman/blewett_weather)) can turn that snapshot into a full web page.
+[`weather-feed`](https://github.com/eiderman/weather-feed) gathers multi-source telemetry—elevation-adjusted forecasts, NWS zones and alerts, optional local CWOP and SNOTEL snowpack, wildfire smoke, aurora, and meteor showers—into one static `weather.json`. A static web frontend (such as [`blewett_weather`](https://github.com/eiderman/blewett_weather)) can turn that snapshot into a full web page.
 
-`weather_inky` is the quiet wall fixture, built for mountain, rural, or any multi-source `weatherstation` site. A Spectra 6 panel takes 15 to 30 seconds to repaint and gives you `800×480` pixels to work with, so cramming the whole dashboard onto one frame would turn it into illegible confetti. Four buttons divide the job:
+`weather_inky` is the quiet wall fixture, built for mountain, rural, or any multi-source `weather-feed` site. A Spectra 6 panel takes 15 to 30 seconds to repaint and gives you `800×480` pixels to work with, so cramming the whole dashboard onto one frame would turn it into illegible confetti. Four buttons divide the job:
 - **Mode A (default):** Current conditions, six metric tiles, and the next 48 hours—temperature and feels-like on the curve, precipitation collapsed into a shaded blue ribbon, wind gusts underneath.
 - **Mode B:** The same top half over a three-bar 48-hour strip (day/night shading, alert edges, and high/low numerals where the graph used to sit) plus six days of Day/Night artwork tiles with the prose stripped away.
 - **Mode C:** Detail view—active alert summaries, observed SNOTEL snowpack, three dark-hours nights of aurora and meteors, and source health.
@@ -41,9 +41,9 @@ Beside a `238×178` (4:3) hero card, six `175×86` tiles in a `3×2` grid leave 
 Sensor health and fallback warnings stay tucked in Mode C's footer. Optional hardware like CWOP goes offline for months at a time; flagging it in the Mode A/B header would only train you to ignore the header.
 
 ## 7. Local Files by Default, HTTP Without the Flash
-`source` takes a local file path (default: `~/weatherstation-data/weather.json`) or an HTTPS URL. Running `weatherstation --local-only` alongside `weather_inky` on the same Pi skips Git repos, SSH deploy keys, and network hosting entirely: `weatherstation` replaces the JSON file atomically via `tempfile` + `fsync` + `os.replace`, and `weather_inky` reads it straight off disk.
+`source` takes a local file path (default: `~/weather-feed-data/weather.json`) or an HTTPS URL. Running `weather-feed --local-only` alongside `weather_inky` on the same Pi skips Git repos, SSH deploy keys, and network hosting entirely: `weather-feed` replaces the JSON file atomically via `tempfile` + `fsync` + `os.replace`, and `weather_inky` reads it straight off disk.
 
-When `weatherstation` runs elsewhere, pointing `source` at GitHub Pages or `raw.githubusercontent.com` avoids SD-card git churn. Paste a GitHub browser URL (`github.com/.../blob/...`) by habit and `normalize_source()` quietly rewrites it to raw JSON instead of choking on HTML. Every `poll_minutes` (default 15), the HTTP fetcher sends `If-None-Match` and `If-Modified-Since`, taking a cheap `304 Not Modified` whenever nothing changed and caching the last good payload atomically for outages.
+When `weather-feed` runs elsewhere, pointing `source` at GitHub Pages or `raw.githubusercontent.com` avoids SD-card git churn. Paste a GitHub browser URL (`github.com/.../blob/...`) by habit and `normalize_source()` quietly rewrites it to raw JSON instead of choking on HTML. Every `poll_minutes` (default 15), the HTTP fetcher sends `If-None-Match` and `If-Modified-Since`, taking a cheap `304 Not Modified` whenever nothing changed and caching the last good payload atomically for outages.
 
 In both modes, `WeatherInkyApp.refresh()` leaves the panel untouched unless `meta.generated_at_utc`, mode, stale status (`>75m`), or offline status actually moved.
 
