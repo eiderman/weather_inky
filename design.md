@@ -48,7 +48,7 @@ When `weather-feed` runs elsewhere, pointing `source` at GitHub Pages or `raw.gi
 In both modes, `WeatherInkyApp.refresh()` leaves the panel untouched unless `meta.generated_at_utc`, mode, stale status (`>75m`), or offline status actually moved.
 
 ## 8. Sleep Loop, Power Loss, and Hardware Manners
-Adapted from `sageframe` and `working_with_inky.md`:
+Adapted from `sageframe` and [working_with_inky.md](./working_with_inky.md):
 - **Zero polling:** `selectors.DefaultSelector` blocks on `libgpiod`'s `request.fd` and a non-blocking shutdown self-pipe (`SIGTERM`/`SIGINT`), waking only for a button edge or the next poll deadline.
 - **Drained buttons:** `inky.show()` blocks for 15–30 seconds while impatient clicks pile up in the kernel ring buffer. `buttons.drain_events()` clears them in a `finally` block after every refresh. The GPIO 13 LED stays lit while the screen paints and blinks once if you press the mode you are already on.
 - **Reboot-proof state:** `state.json` writes through `mkstemp`, `fsync`, and `os.replace`. The chosen mode (`A`, `B`, or `C`) survives power pulls—even if the Pi wakes up offline and has to draw the error screen first.
