@@ -100,7 +100,7 @@ ovation_north = "OVATION N {pct}%"
 sources_unknown = "Sources unknown"
 warning_singular = "{count} warning"
 warning_plural = "{count} warnings"
-button_d_hint = "D: Refresh now"
+button_d_hint = "D: °F/°C + refresh"
 
 [error]
 banner = "WEATHER DATA UNAVAILABLE"

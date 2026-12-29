@@ -15,9 +15,9 @@ The quirks of six-color dithering, partial refresh, and hardware sleep live in [
 - **Button A (default):** Current conditions hero, six metric tiles (Wind/Gusts, Snow Depth—swapped for UV & Solar in summer when snow depth hits `0`—Precip Today, Tonight's Aurora, Air Quality, Moon Phase), and the **Next 48 Hours** temperature/feels-like curve over a shaded blue precip-chance strip and wind gusts ribbon.
 - **Button B:** The same top half over a compact **3-bar 48h strip** (day/night shading with alert edges and high/low numerals, precip %, gusts) and **six days of Day/Night artwork tiles** (`122×86`, configurable 5–7 days). Switching **A ↔ B** on an unchanged snapshot repaints only the lower half.
 - **Button C:** Detail view—active alert summaries, observed **SNOTEL Snowpack** (depth, SWE, deltas, water year), **3-Night dark-hours Aurora & Meteor** strip, and source health.
-- **Button D:** Force-fetch the latest `weather.json` and run a full redraw.
+- **Button D:** Toggle between **imperial** and **metric** units (persisted across reboots) and trigger a fresh fetch and full redraw.
 
-Active alerts highlight both the `26px` top banner and the matching hours on the 48-hour charts. Your chosen mode survives reboots in `~/.local/state/weather_inky/state.json`.
+Active alerts highlight both the `26px` top banner and the matching hours on the 48-hour charts. Your chosen mode and units survive reboots in `~/.local/state/weather_inky/state.json`.
 
 ## Running on Raspberry Pi
 

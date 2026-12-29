@@ -152,8 +152,11 @@ class DisplayAndAppTests(unittest.TestCase):
                 self.assertEqual(len(disp.full_calls), 2)
                 self.assertEqual(btns.drain_calls, 3)
 
-                # 6. Pressing D forces fresh fetch (etag=None) + full refresh
+                # 6. Pressing D toggles imperial -> metric and forces fresh fetch + full refresh
+                self.assertEqual(app.state.units, "imperial")
                 app.handle_button("D")
+                self.assertEqual(app.state.units, "metric")
+                self.assertEqual(app.state.last_rendered_units, "metric")
                 self.assertEqual(len(disp.full_calls), 3)
                 self.assertIsNone(fetch_calls[-1]["etag"])
 
@@ -161,6 +164,11 @@ class DisplayAndAppTests(unittest.TestCase):
                 now[0] = now[0] + timedelta(minutes=90)
                 self.assertTrue(app.refresh())
                 self.assertEqual(len(disp.full_calls), 4)
+
+                # 8. Pressing D again toggles metric -> imperial
+                app.handle_button("D")
+                self.assertEqual(app.state.units, "imperial")
+                self.assertEqual(len(disp.full_calls), 5)
             finally:
                 app.close()
 

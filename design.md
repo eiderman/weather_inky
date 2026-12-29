@@ -9,7 +9,7 @@ Why `weather_inky` is shaped the way it is—mostly lessons taught the hard way 
 - **Mode A (default):** Current conditions, six metric tiles, and the next 48 hours—temperature and feels-like on the curve, precipitation collapsed into a shaded blue ribbon, wind gusts underneath.
 - **Mode B:** The same top half over a three-bar 48-hour strip (day/night shading, alert edges, and high/low numerals where the graph used to sit) plus six days of Day/Night artwork tiles with the prose stripped away.
 - **Mode C:** Detail view—active alert summaries, observed SNOTEL snowpack, three dark-hours nights of aurora and meteors, and source health.
-- **Mode D:** Manual force-fetch and full redraw.
+- **Mode D:** Toggle between imperial and metric units, forcing a fresh fetch and full redraw.
 
 Alerts always claim a `26px` bar along the top edge. That banner is there to flag hazards at a glance; nobody wants to read an NWS novel on e-ink.
 

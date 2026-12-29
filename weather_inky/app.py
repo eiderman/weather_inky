@@ -50,6 +50,8 @@ class WeatherInkyApp:
         self.state: DisplayState = load_state(config.state_file)
         if self.state.mode is None:
             self.state.mode = config.default_mode
+        if self.state.units is None:
+            self.state.units = config.units
 
         self.current_snapshot: dict[str, Any] | None = None
         self.current_offline: bool = False
@@ -134,19 +136,26 @@ class WeatherInkyApp:
         needs_redraw = (
             force
             or self.state.last_rendered_mode != self.state.mode
+            or self.state.last_rendered_units != self.state.units
             or self.state.last_generated_at_utc != gen_at
             or self.state.last_rendered_stale != is_stale
             or self.state.last_rendered_offline != self.current_offline
         )
 
         if not needs_redraw:
-            logger.info("Snapshot unchanged (%s, mode=%s); skipping e-ink refresh", gen_at, self.state.mode)
+            logger.info("Snapshot unchanged (%s, mode=%s, units=%s); skipping e-ink refresh", gen_at, self.state.mode, self.state.units)
             save_state(self.config.state_file, self.state)
             return False
 
         return self._render_and_show(
             now=now,
-            allow_partial=allow_partial and (self.state.last_generated_at_utc == gen_at) and (self.state.last_rendered_stale == is_stale) and (self.state.last_rendered_offline == self.current_offline),
+            allow_partial=(
+                allow_partial
+                and (self.state.last_generated_at_utc == gen_at)
+                and (self.state.last_rendered_units == self.state.units)
+                and (self.state.last_rendered_stale == is_stale)
+                and (self.state.last_rendered_offline == self.current_offline)
+            ),
         )
 
     def _render_and_show(self, *, now: datetime, allow_partial: bool = False) -> bool:
@@ -160,7 +169,7 @@ class WeatherInkyApp:
         img = render_weather(
             self.current_snapshot,
             mode=self.state.mode,
-            units=self.config.units,
+            units=self.state.units,
             forecast_days=self.config.forecast_days,
             smart_summer_uv=self.config.smart_summer_uv,
             stale_minutes=self.config.stale_minutes,
@@ -188,6 +197,7 @@ class WeatherInkyApp:
 
         self.state.last_generated_at_utc = gen_at
         self.state.last_rendered_mode = self.state.mode
+        self.state.last_rendered_units = self.state.units
         self.state.last_rendered_stale = is_stale
         self.state.last_rendered_offline = self.current_offline
         save_state(self.config.state_file, self.state)
@@ -221,12 +231,18 @@ class WeatherInkyApp:
 
         return self.refresh(force=True, allow_partial=False)
 
+    def toggle_units(self) -> bool:
+        """Toggle between imperial and metric units and trigger a refresh."""
+        current = self.state.units or self.config.units
+        self.state.units = "metric" if current == "imperial" else "imperial"
+        logger.info("Button D pressed; switched units %s -> %s and refreshing", current, self.state.units)
+        return self.refresh(force=True, allow_partial=False)
+
     def handle_button(self, label: str) -> None:
         if label in ("A", "B", "C"):
             self.switch_mode(label)
         elif label == "D":
-            logger.info("Button D pressed; forcing fresh fetch and full redraw")
-            self.refresh(force=True, allow_partial=False)
+            self.toggle_units()
         else:
             logger.debug("Ignoring unknown button %s", label)
 
