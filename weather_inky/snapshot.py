@@ -545,12 +545,7 @@ def collect_chart_alert_regions(
 # ---------------------------------------------------------------------------
 
 
-def build_day_night_segments(
-    snapshot: dict[str, Any],
-    t_min: datetime,
-    t_max: datetime,
-) -> list[tuple[datetime, datetime, bool]]:
-    """Return `[(start, end, is_day), ...]` covering `[t_min, t_max]`."""
+def _collect_sun_events(snapshot: dict[str, Any]) -> list[tuple[datetime, bool]]:
     events: list[tuple[datetime, bool]] = []
     for d in (snapshot.get("forecast") or {}).get("open_meteo_daily") or []:
         sr = parse_utc(d.get("sunrise_utc"))
@@ -567,7 +562,16 @@ def build_day_night_segments(
             events.append((sr, True))
         if ss is not None:
             events.append((ss, False))
+    return events
 
+
+def build_day_night_segments(
+    snapshot: dict[str, Any],
+    t_min: datetime,
+    t_max: datetime,
+) -> list[tuple[datetime, datetime, bool]]:
+    """Return `[(start, end, is_day), ...]` covering `[t_min, t_max]`."""
+    events = _collect_sun_events(snapshot)
     if not events:
         return [(t_min, t_max, True)]
 
@@ -618,6 +622,73 @@ class DayExtreme:
     min_val: int
     max_val: int
     count: int
+
+
+@dataclass(frozen=True)
+class HourlyExtreme:
+    idx: int
+    val: int
+    is_high: bool  # True for daytime high, False for overnight low
+
+
+def compute_hourly_band_extremes(
+    snapshot: dict[str, Any],
+    hourly: list[dict[str, Any]],
+    times: list[datetime],
+    tz: ZoneInfo,
+    units: str = "imperial",
+    min_hours: int = 4,
+) -> list[HourlyExtreme]:
+    """Compute one high per day band and one low per night band with thermal-lag buffers.
+
+    Falls back to calendar-day bucketing when no sunrise/sunset data is available.
+    """
+    if not hourly or not times:
+        return []
+
+    if not _collect_sun_events(snapshot):
+        out: list[HourlyExtreme] = []
+        for ext in compute_hourly_day_extremes(hourly, tz, units=units, min_hours=6):
+            out.append(HourlyExtreme(idx=ext.max_idx, val=ext.max_val, is_high=True))
+            if ext.min_idx != ext.max_idx:
+                out.append(HourlyExtreme(idx=ext.min_idx, val=ext.min_val, is_high=False))
+        out.sort(key=lambda e: e.idx)
+        return out
+
+    t_min, t_max = times[0], times[-1]
+    segments = build_day_night_segments(snapshot, t_min, t_max)
+    temps = [temp_in_units(pt.get("temperature"), units) for pt in hourly]
+
+    extremes: list[HourlyExtreme] = []
+    last_seg = len(segments) - 1
+    for seg_idx, (seg_start, seg_end, is_day) in enumerate(segments):
+        lag = timedelta(minutes=60 if is_day else 90)
+        scan_end = min(seg_end + lag, t_max)
+        base_count = 0
+        best_idx: int | None = None
+        best_val = 0
+
+        for idx, (dt, val) in enumerate(zip(times, temps)):
+            if val is None or dt < seg_start or dt > scan_end:
+                continue
+            in_base = (dt <= seg_end) if seg_idx == last_seg else (dt < seg_end)
+            if in_base:
+                base_count += 1
+            rv = round(val)
+            if best_idx is None:
+                best_idx = idx
+                best_val = rv
+            elif is_day and rv > best_val:
+                best_idx = idx
+                best_val = rv
+            elif not is_day and rv < best_val:
+                best_idx = idx
+                best_val = rv
+
+        if base_count >= min_hours and best_idx is not None:
+            extremes.append(HourlyExtreme(idx=best_idx, val=best_val, is_high=is_day))
+
+    return extremes
 
 
 def compute_hourly_day_extremes(

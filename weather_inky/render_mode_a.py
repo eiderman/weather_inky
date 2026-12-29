@@ -41,7 +41,7 @@ from weather_inky.snapshot import (
     build_day_night_segments,
     collect_chart_alert_regions,
     collect_sun_markers,
-    compute_hourly_day_extremes,
+    compute_hourly_band_extremes,
     fmt_precip_mm,
     fmt_snowfall_mm,
     parse_utc,
@@ -432,33 +432,22 @@ def render_mode_a_lower(
     if len(temp_pts) >= 2:
         draw.line(temp_pts, fill=RED, width=3, joint="curve")
 
-    # 8. Per-day High / Low markers & crisp labels
+    # 8. Day high / night low markers & crisp labels (aligned with day/night bands)
     font_ext = load_font(13, bold=True)
-    for ext in compute_hourly_day_extremes(hourly, tz, units=units, min_hours=6):
-        max_v = temps[ext.max_idx]
-        if max_v is not None:
-            mx = x_of(times[ext.max_idx])
-            my = y_of(max_v)
-            draw.ellipse((mx - 4, my - 4, mx + 4, my + 4), fill=RED, outline=WHITE, width=1)
-            ly = max(plot_y0 + 18, my - 10)
-            lx_clamped = max(PLOT_X0 + 14, min(PLOT_X1 - 14, mx))
-            lbl = f"{ext.max_val}°"
-            bb = draw.textbbox((lx_clamped, ly), lbl, font=font_ext, anchor="mb")
-            draw.rectangle((bb[0] - 2, bb[1] - 1, bb[2] + 2, bb[3] + 1), fill=WHITE)
-            draw.text((lx_clamped, ly), lbl, font=font_ext, fill=RED, anchor="mb")
-
-        if ext.min_idx != ext.max_idx:
-            min_v = temps[ext.min_idx]
-            if min_v is not None:
-                nx = x_of(times[ext.min_idx])
-                ny = y_of(min_v)
-                draw.ellipse((nx - 4, ny - 4, nx + 4, ny + 4), fill=BLUE, outline=WHITE, width=1)
-                ly = min(plot_y1 - 4, ny + 18)
-                lx_clamped = max(PLOT_X0 + 14, min(PLOT_X1 - 14, nx))
-                lbl = f"{ext.min_val}°"
-                bb = draw.textbbox((lx_clamped, ly), lbl, font=font_ext, anchor="mb")
-                draw.rectangle((bb[0] - 2, bb[1] - 1, bb[2] + 2, bb[3] + 1), fill=WHITE)
-                draw.text((lx_clamped, ly), lbl, font=font_ext, fill=BLUE, anchor="mb")
+    for ext in compute_hourly_band_extremes(snapshot, hourly, times, tz, units=units, min_hours=4):
+        val = temps[ext.idx]
+        if val is None:
+            continue
+        px = x_of(times[ext.idx])
+        py = y_of(val)
+        color = RED if ext.is_high else BLUE
+        draw.ellipse((px - 4, py - 4, px + 4, py + 4), fill=color, outline=WHITE, width=1)
+        ly = max(plot_y0 + 18, py - 10) if ext.is_high else min(plot_y1 - 4, py + 18)
+        lx_clamped = max(PLOT_X0 + 14, min(PLOT_X1 - 14, px))
+        lbl = f"{ext.val}°"
+        bb = draw.textbbox((lx_clamped, ly), lbl, font=font_ext, anchor="mb")
+        draw.rectangle((bb[0] - 2, bb[1] - 1, bb[2] + 2, bb[3] + 1), fill=WHITE)
+        draw.text((lx_clamped, ly), lbl, font=font_ext, fill=color, anchor="mb")
 
     # Crisp frame around temp plot
     draw.rectangle((PLOT_X0, plot_y0, PLOT_X1, plot_y1), outline=BLACK, width=1)

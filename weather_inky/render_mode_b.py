@@ -39,7 +39,7 @@ from weather_inky.snapshot import (
     build_day_night_segments,
     build_forecast_days,
     collect_chart_alert_regions,
-    compute_hourly_day_extremes,
+    compute_hourly_band_extremes,
     fmt_precip_mm,
     fmt_snowfall_mm,
     fmt_temp_short,
@@ -119,13 +119,14 @@ def _draw_compact_48h_bars(
             mx = int(round(x_of(dt)))
             draw.line((mx, bar1_y0, mx, bar1_y0 + bar1_h), fill=BLACK, width=1)
 
-    # High / Low numerals positioned directly at their peak/trough hour
+    # High / Low numerals positioned directly at their day-high / night-low hour
     font_hl = load_font(13, bold=True)
     markers: list[tuple[float, str, tuple[int, int, int]]] = []
-    for ext in compute_hourly_day_extremes(hourly, tz, units=units, min_hours=6):
-        markers.append((x_of(times[ext.max_idx]), f"H {ext.max_val}°", RED))
-        if ext.min_idx != ext.max_idx:
-            markers.append((x_of(times[ext.min_idx]), f"L {ext.min_val}°", DARK_BLUE))
+    for ext in compute_hourly_band_extremes(snapshot, hourly, times, tz, units=units, min_hours=4):
+        if ext.is_high:
+            markers.append((x_of(times[ext.idx]), f"H {ext.val}°", RED))
+        else:
+            markers.append((x_of(times[ext.idx]), f"L {ext.val}°", DARK_BLUE))
     markers.sort(key=lambda m: m[0])
 
     placed_right = PLOT_X0 + 2

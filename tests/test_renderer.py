@@ -13,6 +13,7 @@ from weather_inky.snapshot import (
     build_forecast_days,
     collect_alerts,
     collect_chart_alert_regions,
+    compute_hourly_band_extremes,
     compute_hourly_day_extremes,
     snapshot_tz,
 )
@@ -308,6 +309,63 @@ class SnapshotAndRendererTests(unittest.TestCase):
         self.assertEqual(len(extremes), 1)
         self.assertEqual(extremes[0].min_idx, 0)
         self.assertEqual(extremes[0].max_idx, 0)
+
+    def test_hourly_band_extremes_use_sun_bands_lag_and_fallback(self) -> None:
+        # Seattle-like Dec 28-30 PST: sunrise 7:57 AM PST (15:57Z), sunset 4:24 PM PST (00:24Z)
+        tz = snapshot_tz({"location": {"timezone": "America/Los_Angeles"}})
+        base = datetime(2026, 12, 28, 22, 0, tzinfo=timezone.utc)  # 2:00 PM PST (only 3h stub before sunset)
+        hourly = []
+        times = []
+        for i in range(36):
+            dt = base + timedelta(hours=i)
+            times.append(dt)
+            # Monotonically cool all night past midnight, bottoming out at 8:00 AM PST (i=18, 3 min after sunrise)
+            if i < 18:
+                temp_c = 10.0 - 0.3 * i
+            elif i == 18:
+                temp_c = 3.9  # 8:00 AM PST post-sunrise trough
+            elif i == 24:
+                temp_c = 12.0  # 2:00 PM PST daytime high
+            elif i == 25:
+                temp_c = 12.0  # rounded tie picks first occurrence (i=24)
+            elif i == 27:
+                temp_c = 13.0  # 5:00 PM PST (36 min after sunset, within +60 min lag)
+            else:
+                temp_c = 7.0
+            hourly.append({"time_utc": dt.isoformat().replace("+00:00", "Z"), "temperature": temp_c})
+
+        snap = {
+            "location": {"timezone": "America/Los_Angeles"},
+            "forecast": {
+                "open_meteo_daily": [
+                    {"sunrise_utc": "2026-12-28T15:57:00Z", "sunset_utc": "2026-12-29T00:24:00Z"},
+                    {"sunrise_utc": "2026-12-29T15:57:00Z", "sunset_utc": "2026-12-30T00:24:00Z"},
+                ]
+            },
+        }
+        extremes = compute_hourly_band_extremes(snap, hourly, times, tz, units="metric", min_hours=4)
+        # Left 2:00-4:24 PM stub (3 points: 2, 3, 4 PM) is skipped.
+        # Night band (5 PM..7 AM) catches the 8:00 AM trough (i=18, 3.9 -> 4°C) via +90 min lag.
+        # Day band (8 AM..4 PM) catches the 5:00 PM peak (i=27, 13°C) via +60 min lag.
+        # Right night stub (5 PM..9 AM -> i=27..35 = 9 points) gets one low.
+        self.assertEqual([(e.idx, e.val, e.is_high) for e in extremes], [
+            (18, 4, False),
+            (27, 13, True),
+            (28, 7, False),
+        ])
+
+        # Tie-break still picks the first occurrence within a band.
+        hourly[27]["temperature"] = 7.0
+        extremes_tie = compute_hourly_band_extremes(snap, hourly, times, tz, units="metric", min_hours=4)
+        self.assertEqual(extremes_tie[1].idx, 24)
+        self.assertEqual(extremes_tie[1].val, 12)
+        self.assertTrue(extremes_tie[1].is_high)
+
+        # Fallback to calendar-day bucketing when no sunrise/sunset data is present.
+        no_sun = {"location": {"timezone": "America/Los_Angeles"}, "forecast": {"open_meteo_daily": []}}
+        fb = compute_hourly_band_extremes(no_sun, hourly, times, tz, units="metric", min_hours=4)
+        expected_fb = compute_hourly_day_extremes(hourly, tz, units="metric", min_hours=6)
+        self.assertEqual(len(fb), sum(2 if e.min_idx != e.max_idx else 1 for e in expected_fb))
 
     def test_mode_a_and_b_share_pixel_identical_top_half(self) -> None:
         now = datetime(2026, 12, 28, 21, 30, tzinfo=timezone.utc)
