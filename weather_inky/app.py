@@ -7,9 +7,10 @@ import logging
 import os
 import selectors
 import signal
+import time
 from typing import Any, Callable
 
-from weather_inky.buttons import ButtonInterface
+from weather_inky.buttons import BUTTON_D_DOWN, BUTTON_D_UP, ButtonInterface
 from weather_inky.config import Config
 from weather_inky.display import Display
 from weather_inky.fetcher import FetchResult, fetch_snapshot
@@ -17,8 +18,17 @@ from weather_inky.i18n import DEFAULT_STRINGS, Strings, load_strings
 from weather_inky.renderer import LOWER_HALF_REGION, render_error_screen, render_weather
 from weather_inky.snapshot import snapshot_age_minutes
 from weather_inky.state import DisplayState, load_state, save_state
+from weather_inky.wifi_setup import (
+    WifiSetupCredentials,
+    create_credentials,
+    find_wifi_connect,
+    render_wifi_setup_screen,
+    run_wifi_connect,
+)
 
 logger = logging.getLogger(__name__)
+
+BUTTON_D_HOLD_SECONDS = 3.0
 
 
 def _utc_now() -> datetime:
@@ -35,17 +45,33 @@ class WeatherInkyApp:
         buttons: ButtonInterface | None = None,
         *,
         clock: Callable[[], datetime] = _utc_now,
+        monotonic_clock: Callable[[], float] = time.monotonic,
         fetcher: Callable[..., FetchResult] = fetch_snapshot,
         strings: Strings | None = None,
+        wifi_available: Callable[[], bool] | None = None,
+        wifi_runner: Callable[[WifiSetupCredentials], bool] | None = None,
+        d_hold_seconds: float = BUTTON_D_HOLD_SECONDS,
     ) -> None:
         self.config = config
         self.display = display
         self.buttons = buttons
         self._clock = clock
+        self._monotonic = monotonic_clock
         self._fetcher = fetcher
         self.strings: Strings = strings if strings is not None else (
             load_strings(config.strings_file) if config.strings_file is not None else DEFAULT_STRINGS
         )
+        self._wifi_available = (
+            wifi_available if wifi_available is not None else lambda: find_wifi_connect() is not None
+        )
+        self._wifi_runner = (
+            wifi_runner
+            if wifi_runner is not None
+            else lambda creds: run_wifi_connect(creds, should_stop=lambda: self._stopped)
+        )
+        self._d_hold_seconds = d_hold_seconds
+        self._d_press_started_at: float | None = None
+        self._d_hold_fired: bool = False
 
         self.state: DisplayState = load_state(config.state_file)
         if self.state.mode is None:
@@ -71,6 +97,7 @@ class WeatherInkyApp:
     def _drain_buttons(self) -> None:
         if self.buttons is not None:
             self.buttons.drain_events()
+        self._d_press_started_at = None
 
     def _schedule_auto_return(self, mode: str) -> None:
         if self.config.auto_return_minutes > 0 and mode != "A":
@@ -238,11 +265,42 @@ class WeatherInkyApp:
         logger.info("Button D pressed; switched units %s -> %s and refreshing", current, self.state.units)
         return self.refresh(force=True, allow_partial=False)
 
+    def trigger_wifi_setup(self) -> bool:
+        """Launch balena wifi-connect if installed and display temporary AP credentials."""
+        if not self._wifi_available():
+            logger.info(
+                "Button D held for %.1fs, but wifi-connect is not installed; ignoring",
+                self._d_hold_seconds,
+            )
+            return False
+
+        credentials = create_credentials(prefix="WeatherInky")
+        logger.info("Starting Wi-Fi setup portal (SSID=%s)", credentials.ssid)
+        if self.buttons is not None:
+            self.buttons.blink_led(times=3)
+
+        setup_image = render_wifi_setup_screen(self.display.resolution, credentials)
+        self._set_led(True)
+        try:
+            self.display.show_image(setup_image, saturation=self.config.saturation)
+            return self._wifi_runner(credentials)
+        finally:
+            self._set_led(False)
+            if not self._stopped and self.current_snapshot is not None:
+                self._render_and_show(now=self._clock(), allow_partial=False)
+            elif not self._stopped and self.last_error is not None:
+                img = render_error_screen(self.last_error, self.config.source, strings=self.strings)
+                self._draw_full(img)
+            else:
+                self._drain_buttons()
+
     def handle_button(self, label: str) -> None:
         if label in ("A", "B", "C"):
             self.switch_mode(label)
         elif label == "D":
             self.toggle_units()
+        elif label == "D_HOLD":
+            self.trigger_wifi_setup()
         else:
             logger.debug("Ignoring unknown button %s", label)
 
@@ -308,17 +366,33 @@ class WeatherInkyApp:
                 if self._auto_return_at is not None and self._auto_return_at < next_wake:
                     next_wake = self._auto_return_at
 
-                timeout = max(0.0, (next_wake - now).total_seconds())
+                schedule_timeout = max(0.0, (next_wake - now).total_seconds())
+                if self._d_press_started_at is not None:
+                    hold_remaining = max(
+                        0.0,
+                        self._d_hold_seconds - (self._monotonic() - self._d_press_started_at),
+                    )
+                    timeout = min(schedule_timeout, hold_remaining)
+                else:
+                    timeout = schedule_timeout
+
                 ready = selector.select(timeout=timeout)
 
                 if not ready:
+                    if self._d_press_started_at is not None:
+                        elapsed = self._monotonic() - self._d_press_started_at
+                        if elapsed >= self._d_hold_seconds:
+                            self._d_press_started_at = None
+                            self._d_hold_fired = True
+                            if self.buttons is None or self.buttons.is_pressed("D"):
+                                self.handle_button("D_HOLD")
                     now = self._clock()
-                    if self._auto_return_at is not None and now >= self._auto_return_at:
+                    if not self._stopped and self._auto_return_at is not None and now >= self._auto_return_at:
                         self._auto_return_at = None
                         if self.state.mode != "A":
                             logger.info("Auto-returning to Mode A after %dm", self.config.auto_return_minutes)
                             self.switch_mode("A")
-                    if now >= next_poll:
+                    if not self._stopped and now >= next_poll:
                         self.refresh(force=False)
                         next_poll = self._clock() + poll_delta
                         logger.info("Next scheduled check at %s", next_poll.isoformat(timespec="seconds"))
@@ -335,7 +409,21 @@ class WeatherInkyApp:
                     if key.data == "buttons" and self.buttons is not None:
                         labels = self.buttons.read_events()
                         if labels:
-                            self.handle_button(labels[0])
+                            for label in labels:
+                                if label == BUTTON_D_DOWN:
+                                    self._d_press_started_at = self._monotonic()
+                                    self._d_hold_fired = False
+                                elif label == BUTTON_D_UP:
+                                    was_waiting = self._d_press_started_at is not None
+                                    was_hold = self._d_hold_fired
+                                    self._d_press_started_at = None
+                                    self._d_hold_fired = False
+                                    if was_waiting and not was_hold:
+                                        self.handle_button("D")
+                                        break
+                                else:
+                                    self.handle_button(label)
+                                    break
         finally:
             selector.close()
             self._restore_signal_handlers(prev_handlers)

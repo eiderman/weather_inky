@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import os
 from pathlib import Path
 import tempfile
+import threading
 import unittest
 
 from PIL import Image
@@ -70,18 +72,45 @@ class _FakeDisplay:
 
 class _FakeButtons:
     def __init__(self) -> None:
+        self._r, self._w = os.pipe()
+        os.set_blocking(self._r, False)
+        os.set_blocking(self._w, False)
+        self._queue: list[str] = []
+        self.pressed: set[str] = set()
         self.led_history: list[bool] = []
         self.blinks: list[int] = []
         self.drain_calls = 0
 
+    def push(self, label: str) -> None:
+        if label == "D_DOWN":
+            self.pressed.add("D")
+        elif label == "D_UP":
+            self.pressed.discard("D")
+        self._queue.append(label)
+        os.write(self._w, b"1")
+
+    def is_pressed(self, label: str) -> bool:
+        return label in self.pressed
+
     def fileno(self) -> int:
-        return -1
+        return self._r
 
     def read_events(self) -> list[str]:
-        return []
+        try:
+            os.read(self._r, 64)
+        except OSError:
+            pass
+        events = list(self._queue)
+        self._queue.clear()
+        return events
 
     def drain_events(self) -> None:
         self.drain_calls += 1
+        self._queue.clear()
+        try:
+            os.read(self._r, 64)
+        except OSError:
+            pass
 
     def set_led(self, on: bool) -> None:
         self.led_history.append(on)
@@ -90,7 +119,11 @@ class _FakeButtons:
         self.blinks.append(times)
 
     def close(self) -> None:
-        return None
+        for fd in (self._r, self._w):
+            try:
+                os.close(fd)
+            except OSError:
+                pass
 
 
 class DisplayAndAppTests(unittest.TestCase):
@@ -216,6 +249,165 @@ class DisplayAndAppTests(unittest.TestCase):
                 self.assertEqual(app3.state.last_rendered_mode, "B")
             finally:
                 app3.close()
+
+    def test_button_d_short_press_vs_hold_with_wifi_connect_installed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Config(
+                source=str(Path(tmp) / "weather.json"),
+                state_file=Path(tmp) / "state.json",
+                cache_file=Path(tmp) / "cache.json",
+            )
+            snap = make_fixture_snapshot()
+            now = datetime(2026, 12, 28, 21, 30, tzinfo=timezone.utc)
+
+            def ok_fetcher(source, **kwargs):
+                return FetchResult(snapshot=snap, changed=True, from_cache=False, offline=False)
+
+            disp = _FakeDisplay()
+            btns = _FakeButtons()
+            seen_creds = []
+            setup_done = threading.Event()
+
+            def fake_runner(creds):
+                seen_creds.append(creds)
+                setup_done.set()
+                return True
+
+            app = WeatherInkyApp(
+                cfg,
+                disp,
+                btns,
+                clock=lambda: now,
+                fetcher=ok_fetcher,
+                wifi_available=lambda: True,
+                wifi_runner=fake_runner,
+                d_hold_seconds=0.08,
+            )
+            t = threading.Thread(target=app.run, daemon=True)
+            t.start()
+
+            wait = threading.Event()
+            while len(disp.full_calls) < 1:
+                wait.wait(0.01)
+
+            # Short press: D_DOWN followed immediately by D_UP -> toggles units, no Wi-Fi setup.
+            btns.push("D_DOWN")
+            btns.push("D_UP")
+            while len(disp.full_calls) < 2:
+                wait.wait(0.01)
+            self.assertEqual(app.state.units, "metric")
+            self.assertEqual(seen_creds, [])
+
+            # Long hold: D_DOWN held past d_hold_seconds -> Wi-Fi setup screen, runs wifi-connect, restores weather.
+            btns.push("D_DOWN")
+            self.assertTrue(setup_done.wait(timeout=2.0))
+            while len(disp.full_calls) < 4:
+                wait.wait(0.01)
+
+            # Releasing D after hold fired must NOT toggle units back.
+            btns.push("D_UP")
+            wait.wait(0.05)
+
+            app.stop()
+            t.join(timeout=2.0)
+
+            self.assertEqual(len(seen_creds), 1)
+            self.assertTrue(seen_creds[0].ssid.startswith("WeatherInky-"))
+            self.assertGreaterEqual(len(seen_creds[0].passphrase), 8)
+            self.assertEqual(btns.blinks, [3])
+            self.assertEqual(app.state.units, "metric")
+            # Refreshes: 1) boot weather, 2) short-press unit toggle, 3) Wi-Fi setup screen, 4) restored weather
+            self.assertEqual(len(disp.full_calls), 4)
+            # Setup screen has a solid black header bar at top-center.
+            self.assertEqual(disp.full_calls[2].getpixel((400, 10)), (0, 0, 0))
+            # Restored weather screen does not keep the black setup header bar.
+            self.assertNotEqual(disp.full_calls[3].getpixel((400, 10)), (0, 0, 0))
+
+    def test_button_d_hold_ignored_when_wifi_connect_not_installed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Config(
+                source=str(Path(tmp) / "weather.json"),
+                state_file=Path(tmp) / "state.json",
+                cache_file=Path(tmp) / "cache.json",
+            )
+            snap = make_fixture_snapshot()
+            now = datetime(2026, 12, 28, 21, 30, tzinfo=timezone.utc)
+
+            def ok_fetcher(source, **kwargs):
+                return FetchResult(snapshot=snap, changed=True, from_cache=False, offline=False)
+
+            disp = _FakeDisplay()
+            btns = _FakeButtons()
+            runner_called = False
+
+            def fake_runner(_creds):
+                nonlocal runner_called
+                runner_called = True
+                return True
+
+            app = WeatherInkyApp(
+                cfg,
+                disp,
+                btns,
+                clock=lambda: now,
+                fetcher=ok_fetcher,
+                wifi_available=lambda: False,
+                wifi_runner=fake_runner,
+                d_hold_seconds=0.05,
+            )
+            t = threading.Thread(target=app.run, daemon=True)
+            t.start()
+
+            wait = threading.Event()
+            while len(disp.full_calls) < 1:
+                wait.wait(0.01)
+
+            btns.push("D_DOWN")
+            wait.wait(0.15)
+            btns.push("D_UP")
+            wait.wait(0.05)
+
+            app.stop()
+            t.join(timeout=2.0)
+
+            self.assertFalse(runner_called)
+            self.assertEqual(len(disp.full_calls), 1)
+            self.assertEqual(btns.blinks, [])
+            self.assertEqual(app.state.units, "imperial")
+
+    def test_wifi_setup_restores_error_screen_when_no_snapshot(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Config(
+                source=str(Path(tmp) / "weather.json"),
+                state_file=Path(tmp) / "state.json",
+                cache_file=Path(tmp) / "cache.json",
+            )
+            now = datetime(2026, 12, 28, 21, 30, tzinfo=timezone.utc)
+
+            def fail_fetcher(source, **kwargs):
+                return FetchResult(snapshot=None, changed=False, from_cache=False, offline=True, error="no net")
+
+            disp = _FakeDisplay()
+            btns = _FakeButtons()
+            app = WeatherInkyApp(
+                cfg,
+                disp,
+                btns,
+                clock=lambda: now,
+                fetcher=fail_fetcher,
+                wifi_available=lambda: True,
+                wifi_runner=lambda _creds: False,
+            )
+            try:
+                app.refresh()
+                self.assertEqual(len(disp.full_calls), 1)
+                app.handle_button("D_HOLD")
+                # 1) initial error screen, 2) Wi-Fi setup screen, 3) restored error screen
+                self.assertEqual(len(disp.full_calls), 3)
+                self.assertEqual(disp.full_calls[1].getpixel((400, 10)), (0, 0, 0))
+                self.assertNotEqual(disp.full_calls[2].getpixel((400, 10)), (0, 0, 0))
+            finally:
+                app.close()
 
 
 if __name__ == "__main__":
