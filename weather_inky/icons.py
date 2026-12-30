@@ -55,19 +55,6 @@ def _grade_day_overcast(img: Image.Image, *, mode: str, preserve_gold: bool = Fa
                         int(208 + u * 44),
                         int(145 + u * 90),
                     )
-            elif mode == "fog":
-                if lum < 0.44:
-                    dst[x, y] = (0, 0, 0)
-                elif lum > 0.78:
-                    dst[x, y] = (255, 255, 255)
-                else:
-                    u = (lum - 0.44) / 0.34
-                    # Bright warm mist bands separated by soft daylight cream-gold lines
-                    dst[x, y] = (
-                        int(210 + u * 45),
-                        int(210 + u * 42),
-                        int(150 + u * 95),
-                    )
             else:
                 # snow-day / rain-day / mix-day / storm-day:
                 # Top cloud bank = crisp black woodcut + bright white cloud billows.
@@ -101,6 +88,52 @@ def _grade_day_overcast(img: Image.Image, *, mode: str, preserve_gold: bool = Fa
     return out
 
 
+def _grade_day_fog(img: Image.Image) -> Image.Image:
+    """Grade daytime fog woodcut into crisp black wave lines over bright white/cream mist bands.
+
+    The source `fog-day.jpg` has delicate horizontal lines and light gray bands that
+    sit mostly above 0.5 luminance after downscaling, causing simple luminance
+    thresholding to wash out to a nearly blank white tile on Spectra 6. Using local
+    background subtraction preserves the wavy mist lines in pure black at both
+    hero (238x178) and forecast-tile (122x86) sizes while a smoothed band mask
+    keeps the alternating bright white and warm daylight cream bands legible without
+    neutral-gray rainbow speckle.
+    """
+    rgb = img.convert("RGB")
+    w, h = rgb.size
+    gray = ImageOps.grayscale(rgb)
+    band_gray = gray.filter(ImageFilter.GaussianBlur(radius=max(1.8, w / 65.0)))
+    sharp = gray.filter(ImageFilter.UnsharpMask(radius=1.0, percent=240, threshold=2))
+    local_bg = gray.filter(ImageFilter.GaussianBlur(radius=max(1.6, w / 80.0)))
+
+    bp = band_gray.load()
+    sp = sharp.load()
+    lp = local_bg.load()
+    gp = gray.load()
+    out = Image.new("RGB", (w, h))
+    op = out.load()
+
+    # Slightly tighter local contrast threshold on compact tiles keeps wave lines intact.
+    diff_cut = 0.065 if w >= 180 else 0.047
+    sharp_cut = 0.44 if w >= 180 else 0.50
+
+    for y in range(h):
+        for x in range(w):
+            band_lum = bp[x, y] / 255.0
+            diff = (lp[x, y] - gp[x, y]) / 255.0
+            sharp_lum = sp[x, y] / 255.0
+            if diff > diff_cut or sharp_lum < sharp_cut:
+                op[x, y] = (0, 0, 0)
+            elif band_lum > 0.85:
+                op[x, y] = (255, 255, 255)
+            elif band_lum < 0.65:
+                # Grounding lower mist bank (warm muted tone; avoids Spectra 6 red/blue speckle).
+                op[x, y] = (158, 160, 134)
+            else:
+                op[x, y] = (246, 234, 166)
+    return out
+
+
 def _enhance_art(
     img: Image.Image,
     *,
@@ -113,7 +146,7 @@ def _enhance_art(
     if icon_name in _DAY_CLOUDY_ICONS:
         return _grade_day_overcast(img, mode="cloudy")
     if icon_name in _DAY_FOG_ICONS:
-        return _grade_day_overcast(img, mode="fog")
+        return _grade_day_fog(img)
     if icon_name in _DAY_PRECIP_OVERCAST_ICONS:
         return _grade_day_overcast(img, mode="precip", preserve_gold=(icon_name == "storm-day"))
 

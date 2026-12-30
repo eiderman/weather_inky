@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 import unittest
 
+from weather_inky.icons import load_weather_art
 from weather_inky.palette import HEIGHT, WHITE, WIDTH, simulate_spectra6
 from weather_inky.render_top import DIVIDER_Y
 from weather_inky.renderer import render_error_screen, render_weather
@@ -399,6 +400,16 @@ class SnapshotAndRendererTests(unittest.TestCase):
 
         err_img = render_error_screen("Connection timed out", "https://example.com/weather.json")
         self.assertEqual(err_img.size, (WIDTH, HEIGHT))
+
+    def test_fog_day_preserves_wave_lines_and_mist_bands(self) -> None:
+        for size in ((122, 86), (238, 178)):
+            img = load_weather_art("fog-day", size)
+            w, h = size
+            upper = [img.getpixel((x, y)) for y in range(int(h * 0.72)) for x in range(w)]
+            black_frac = sum(1 for c in upper if c == (0, 0, 0)) / len(upper)
+            cream_frac = sum(1 for c in upper if c == (246, 234, 166)) / len(upper)
+            self.assertGreater(black_frac, 0.05, f"fog-day {size} upper sky lost wave lines")
+            self.assertGreater(cream_frac, 0.15, f"fog-day {size} upper sky lost mist bands")
 
 
 if __name__ == "__main__":
