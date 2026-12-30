@@ -35,6 +35,7 @@ from weather_inky.palette import (
 )
 from weather_inky.snapshot import (
     AlertItem,
+    aurora_thresholds,
     aqi_tier,
     collect_alerts,
     find_tonight_peak_kp,
@@ -368,8 +369,8 @@ def _draw_metric_tiles(
     # 4. Tonight's Aurora
     tonight_kp = find_tonight_peak_kp(snapshot)
     kp_val = tonight_kp.get("kp") if tonight_kp else (snapshot.get("aurora") or {}).get("observed_kp")
-    kp_label, kp_t = kp_tier(kp_val, strings=strings)
-    kp_color = RED if kp_t == "storm" else (GREEN if kp_t in ("g1", "active") else BLACK)
+    kp_label, kp_t = kp_tier(kp_val, aurora_thresholds(snapshot), strings=strings)
+    kp_color = RED if kp_t == "storm" else (GREEN if kp_t == "active" else BLACK)
     kp_time = parse_utc(tonight_kp.get("time_utc")) if tonight_kp else None
     kp_detail = (
         strings.get("tiles.aurora_peak", time=fmt_local_time_compact(kp_time, tz, include_minutes=False))
@@ -381,7 +382,7 @@ def _draw_metric_tiles(
         "label": strings.get("tiles.aurora_label"),
         "accent": RED if kp_t == "storm" else GREEN,
         "tag": kp_label,
-        "tag_bg": GREEN if kp_t in ("g1", "storm") else None,
+        "tag_bg": GREEN if kp_t in ("active", "storm") else None,
         "value": strings.get("tiles.aurora_value", value=f"{kp_val:.1f}") if kp_val is not None else "—",
         "value_color": kp_color if kp_val is not None else BLACK,
         "detail": kp_detail,

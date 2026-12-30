@@ -10,6 +10,8 @@ from weather_inky.palette import HEIGHT, WHITE, WIDTH, simulate_spectra6
 from weather_inky.render_top import DIVIDER_Y
 from weather_inky.renderer import render_error_screen, render_weather
 from weather_inky.snapshot import (
+    aurora_thresholds,
+    kp_tier,
     build_day_night_segments,
     build_forecast_days,
     collect_alerts,
@@ -260,6 +262,20 @@ class SnapshotAndRendererTests(unittest.TestCase):
         self.assertEqual(len(days), 6)
         self.assertEqual(days[0].night_icon, "aurora-night-red")
         self.assertEqual(days[0].night_opp_accent, "red")
+
+    def test_forecast_does_not_recreate_aurora_alert_from_kp(self) -> None:
+        snap = make_fixture_snapshot(with_alerts=True)
+        snap["alerts"]["synthetic"] = []
+        days = build_forecast_days(snap, snapshot_tz(snap), max_days=6)
+        self.assertNotIn("aurora", days[0].night_icon or "")
+
+    def test_kp_tier_uses_server_thresholds(self) -> None:
+        snap = make_fixture_snapshot()
+        self.assertEqual(kp_tier(4.6, aurora_thresholds(snap))[1], "quiet")
+        snap["aurora"]["visibility_thresholds"] = {"kp_min": 4.0, "kp_prime_min": 5.0}
+        th = aurora_thresholds(snap)
+        self.assertEqual(kp_tier(4.6, th)[1], "active")
+        self.assertEqual(kp_tier(5.0, th)[1], "storm")
 
     def test_today_day_tile_blanked_after_sunset(self) -> None:
         # Sunset on 2026-12-28 is 2026-12-29T00:19:00Z (4:19 PM PST).

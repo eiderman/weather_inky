@@ -222,14 +222,35 @@ def wind_gust_tier(
     return (mph, "", "calm")
 
 
-def kp_tier(kp: float | None, *, strings: Strings = DEFAULT_STRINGS) -> tuple[str, str]:
+@dataclass(frozen=True)
+class AuroraThresholds:
+    kp_min: float = 5.0
+    kp_prime_min: float = 6.0
+    g_prime_min: float = 2.0
+
+
+def aurora_thresholds(snapshot: dict[str, Any]) -> AuroraThresholds:
+    """Server-published, location-dependent visibility thresholds (defaults if absent)."""
+    v = (snapshot.get("aurora") or {}).get("visibility_thresholds") or {}
+    d = AuroraThresholds()
+    return AuroraThresholds(
+        kp_min=float(v.get("kp_min", d.kp_min)),
+        kp_prime_min=float(v.get("kp_prime_min", d.kp_prime_min)),
+        g_prime_min=float(v.get("g_scale_prime_min", d.g_prime_min)),
+    )
+
+
+def kp_tier(
+    kp: float | None,
+    th: AuroraThresholds = AuroraThresholds(),
+    *,
+    strings: Strings = DEFAULT_STRINGS,
+) -> tuple[str, str]:
     if kp is None:
         return ("—", "quiet")
-    if kp >= 6.0:
+    if kp >= th.kp_prime_min:
         return (strings.get("terms.kp_storm"), "storm")
-    if kp >= 5.0:
-        return (strings.get("terms.kp_g1"), "g1")
-    if kp >= 4.0:
+    if kp >= th.kp_min:
         return (strings.get("terms.kp_active"), "active")
     return (strings.get("terms.kp_quiet"), "quiet")
 
@@ -801,10 +822,11 @@ def _find_night_opportunity(
             continue
         metrics = a.get("metrics") or {}
         if a.get("category") == "aurora":
+            th = aurora_thresholds(snapshot)
             high = (
                 a.get("severity") == "prime"
-                or (metrics.get("kp") is not None and metrics["kp"] >= 6)
-                or (metrics.get("g_scale") is not None and metrics["g_scale"] >= 2)
+                or (metrics.get("kp") is not None and metrics["kp"] >= th.kp_prime_min)
+                or (metrics.get("g_scale") is not None and metrics["g_scale"] >= th.g_prime_min)
             )
             return (
                 "aurora-night-red" if high else "aurora-night",
@@ -817,23 +839,6 @@ def _find_night_opportunity(
                 "meteor-night",
                 "green" if is_prime else "blue",
                 strings.get("mode_b.meteors_pill_high" if is_prime else "mode_b.meteors_pill"),
-            )
-
-    if night_cloud_pct is not None and night_cloud_pct <= 40:
-        max_kp = 0.0
-        for pt in (snapshot.get("aurora") or {}).get("kp_forecast") or []:
-            t0 = parse_utc(pt.get("time_utc"))
-            if t0 is None or pt.get("kp") is None:
-                continue
-            t1 = t0 + timedelta(hours=3)
-            if t0 < w_end and t1 > w_start and pt["kp"] > max_kp:
-                max_kp = float(pt["kp"])
-        if max_kp >= 5.0:
-            high = max_kp >= 6.0 and night_cloud_pct <= 25
-            return (
-                "aurora-night-red" if high else "aurora-night",
-                "red" if high else "green",
-                strings.get("mode_b.aurora_pill_high" if high else "mode_b.aurora_pill"),
             )
 
     moon_pct = ((snapshot.get("astronomy") or {}).get("sun_moon") or {}).get("moon_illumination_pct")
@@ -1018,7 +1023,7 @@ def build_night_sky_cards(
             elif s.get("peak_date") == dk:
                 meteors.append(f"{s.get('name')} (~{s.get('zhr')}/hr)")
 
-        label, tier = kp_tier(peak_kp, strings=strings)
+        label, tier = kp_tier(peak_kp, aurora_thresholds(snapshot), strings=strings)
         cards.append(
             NightSkyCard(
                 title=title,

@@ -192,7 +192,7 @@ def render_mode_c(
     if nights:
         card_h = max(44, min(56, (body_bottom - ny - 36) // len(nights) - 6))
         for card in nights:
-            hl = (card.peak_kp is not None and card.peak_kp >= 5.0) or bool(card.meteor_names)
+            hl = card.kp_tier_key in ("active", "storm") or bool(card.meteor_names)
             border_c = GREEN if hl else BLACK
             draw.rectangle(
                 (mid_x + 8, ny, mid_x + 8 + col_w, ny + card_h),
@@ -201,7 +201,7 @@ def render_mode_c(
                 width=2 if hl else 1,
             )
             draw.rectangle((mid_x + 8, ny, mid_x + 12, ny + card_h), fill=GREEN if hl else BLUE)
-            kp_c = RED if card.kp_tier_key == "storm" else (GREEN if card.kp_tier_key in ("g1", "active") else BLACK)
+            kp_c = RED if card.kp_tier_key == "storm" else (GREEN if card.kp_tier_key == "active" else BLACK)
             kp_txt = f"Kp {card.peak_kp:.1f} ({card.peak_time_str})" if card.peak_kp is not None else strings.get("mode_c.no_kp")
             draw.text((mid_x + 18, ny + 6), f"{card.title}  {card.window_str}", font=font_bold, fill=BLACK, anchor="la")
             draw.text((mid_x + col_w, ny + 6), kp_txt, font=font_bold, fill=kp_c, anchor="ra")

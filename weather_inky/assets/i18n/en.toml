@@ -116,7 +116,6 @@ wind_gusty = "Gusty"
 wind_breezy = "Breezy"
 
 kp_storm = "Strong Storm"
-kp_g1 = "G1 Storm"
 kp_active = "Active"
 kp_quiet = "Quiet"
 
