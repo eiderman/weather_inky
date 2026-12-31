@@ -263,6 +263,29 @@ class SnapshotAndRendererTests(unittest.TestCase):
         self.assertEqual(days[0].night_icon, "aurora-night-red")
         self.assertEqual(days[0].night_opp_accent, "red")
 
+    def test_forecast_prefers_daytime_high_and_overnight_low(self) -> None:
+        snap = make_fixture_snapshot()
+        daily = snap["forecast"]["open_meteo_daily"]
+        # Explicit daytime/overnight fields take precedence over midnight-midnight min/max.
+        daily[0]["daytime_temperature_max"] = 0.0
+        daily[0]["temperature_max"] = 4.0
+        daily[0]["overnight_temperature_min"] = -8.5
+        daily[0]["temperature_min"] = -5.0
+        # Explicit None falls back to temperature_max/temperature_min.
+        daily[1]["daytime_temperature_max"] = None
+        daily[1]["temperature_max"] = 3.0
+        daily[1]["overnight_temperature_min"] = None
+        daily[1]["temperature_min"] = -4.0
+
+        days = build_forecast_days(snap, snapshot_tz(snap), max_days=3)
+        self.assertEqual(days[0].high_c, 0.0)
+        self.assertEqual(days[0].low_c, -8.5)
+        self.assertEqual(days[1].high_c, 3.0)
+        self.assertEqual(days[1].low_c, -4.0)
+        # Missing fields (daily[2]) fall back to temperature_max/temperature_min.
+        self.assertEqual(days[2].high_c, 1.5)
+        self.assertEqual(days[2].low_c, -6.0)
+
     def test_forecast_does_not_recreate_aurora_alert_from_kp(self) -> None:
         snap = make_fixture_snapshot(with_alerts=True)
         snap["alerts"]["synthetic"] = []

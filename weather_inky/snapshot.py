@@ -933,6 +933,13 @@ def build_forecast_days(
             if sunset is not None and gen_dt >= sunset:
                 day_past = True
 
+        high_c = day.get("daytime_temperature_max")
+        if high_c is None:
+            high_c = day.get("temperature_max")
+        low_c = day.get("overnight_temperature_min")
+        if low_c is None:
+            low_c = day.get("temperature_min")
+
         result.append(
             ForecastDayTile(
                 date=date_str,
@@ -940,8 +947,8 @@ def build_forecast_days(
                 month_day=month_day,
                 day_icon=day_icon,
                 night_icon=night_icon,
-                high_c=day.get("temperature_max"),
-                low_c=day.get("temperature_min"),
+                high_c=high_c,
+                low_c=low_c,
                 day_snow_mm=day_snow,
                 night_snow_mm=night_snow,
                 day_precip_mm=day_precip,
