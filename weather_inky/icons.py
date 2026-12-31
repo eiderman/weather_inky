@@ -12,9 +12,59 @@ from weather_inky.palette import BLACK, BLUE, DARK_BLUE, RED, WHITE, YELLOW
 ASSETS_DIR = Path(__file__).resolve().parent / "assets" / "icons"
 
 
+_DAY_CLEAR_ICONS = frozenset({"clear-day", "partly-cloudy-day"})
 _DAY_CLOUDY_ICONS = frozenset({"cloudy-day"})
 _DAY_FOG_ICONS = frozenset({"fog-day"})
 _DAY_PRECIP_OVERCAST_ICONS = frozenset({"snow-day", "rain-day", "mix-day", "storm-day"})
+
+
+def _grade_day_clear(
+    img: Image.Image,
+    *,
+    color_boost: float,
+    contrast: float,
+    sky_lift: float = 0.20,
+) -> Image.Image:
+    """Keep clear/partly-cloudy daytime skies airy blue on Spectra 6 without crushing them dark.
+
+    Applying global contrast + color boost to light sky-blue pixels pushes them
+    toward Spectra 6's dark royal blue (~90% blue / 10% white dither), making
+    daytime tiles read too close to night on reflective e-ink. Sharpening and
+    boosting the sun/cloud artwork while gently lifting sky-blue pixels keeps
+    the sky around ~40% white / 60% blue with crisp woodcut rays at both hero
+    (238x178) and forecast-tile (122x86) scales.
+    """
+    sharp = img.convert("RGB").filter(ImageFilter.UnsharpMask(radius=0.9, percent=140, threshold=2))
+    boosted = sharp
+    if contrast != 1.0:
+        boosted = ImageEnhance.Contrast(boosted).enhance(contrast)
+    if color_boost != 1.0:
+        boosted = ImageEnhance.Color(boosted).enhance(color_boost)
+
+    w, h = sharp.size
+    sp = sharp.load()
+    bp = boosted.load()
+    out = Image.new("RGB", (w, h))
+    op = out.load()
+
+    for y in range(h):
+        for x in range(w):
+            r, g, b = sp[x, y]
+            blue_excess = min(b - r, (b - g) * 1.4)
+            if blue_excess > 35:
+                t = min(1.0, (blue_excess - 35.0) / 55.0)
+                lr = int(r + (255 - r) * sky_lift)
+                lg = int(g + (255 - g) * sky_lift)
+                lb = int(b + (255 - b) * (sky_lift * 0.65))
+                br, bg, bb = bp[x, y]
+                op[x, y] = (
+                    int(br * (1.0 - t) + lr * t),
+                    int(bg * (1.0 - t) + lg * t),
+                    int(bb * (1.0 - t) + lb * t),
+                )
+            else:
+                op[x, y] = bp[x, y]
+    return out
 
 
 def _grade_day_overcast(img: Image.Image, *, mode: str, preserve_gold: bool = False) -> Image.Image:
@@ -143,6 +193,8 @@ def _enhance_art(
     night_shadow_lift: float,
 ) -> Image.Image:
     """Boost artwork colour, contrast, and daytime/nighttime Spectra 6 separation."""
+    if icon_name in _DAY_CLEAR_ICONS:
+        return _grade_day_clear(img, color_boost=color_boost, contrast=contrast)
     if icon_name in _DAY_CLOUDY_ICONS:
         return _grade_day_overcast(img, mode="cloudy")
     if icon_name in _DAY_FOG_ICONS:

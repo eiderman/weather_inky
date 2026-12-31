@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 import unittest
 
 from weather_inky.icons import load_weather_art
-from weather_inky.palette import HEIGHT, WHITE, WIDTH, simulate_spectra6
+from weather_inky.palette import HEIGHT, SPECTRA6_PREVIEW_RGB, WHITE, WIDTH, simulate_spectra6
 from weather_inky.render_top import DIVIDER_Y
 from weather_inky.renderer import render_error_screen, render_weather
 from weather_inky.snapshot import (
@@ -449,6 +449,26 @@ class SnapshotAndRendererTests(unittest.TestCase):
             cream_frac = sum(1 for c in upper if c == (246, 234, 166)) / len(upper)
             self.assertGreater(black_frac, 0.05, f"fog-day {size} upper sky lost wave lines")
             self.assertGreater(cream_frac, 0.15, f"fog-day {size} upper sky lost mist bands")
+
+    def test_clear_and_partly_cloudy_day_skies_stay_bright_on_spectra6(self) -> None:
+        s6_black, s6_white, _, _, s6_blue, _ = SPECTRA6_PREVIEW_RGB
+        for size in ((122, 86), (238, 178)):
+            w, h = size
+            sky_box = (4, 4, int(w * 0.32), int(h * 0.35))
+            for icon in ("clear-day", "partly-cloudy-day"):
+                dith = simulate_spectra6(load_weather_art(icon, size)).crop(sky_box)
+                pixels = list(dith.getdata())
+                white_frac = sum(1 for c in pixels if c == s6_white) / len(pixels)
+                blue_frac = sum(1 for c in pixels if c == s6_blue) / len(pixels)
+                black_frac = sum(1 for c in pixels if c == s6_black) / len(pixels)
+                self.assertGreater(white_frac, 0.30, f"{icon} {size} sky too dark on Spectra 6")
+                self.assertGreater(blue_frac, 0.45, f"{icon} {size} sky lost blue tint on Spectra 6")
+                self.assertEqual(black_frac, 0.0, f"{icon} {size} sky has black night pixels")
+
+            night_dith = simulate_spectra6(load_weather_art("clear-night", size)).crop(sky_box)
+            night_pixels = list(night_dith.getdata())
+            night_black_frac = sum(1 for c in night_pixels if c == s6_black) / len(night_pixels)
+            self.assertGreater(night_black_frac, 0.35, f"clear-night {size} sky should remain dark")
 
 
 if __name__ == "__main__":
