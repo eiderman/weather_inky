@@ -1,0 +1,17 @@
+[Unit]
+Description=weather_inky Configuration Web UI
+After=local-fs.target network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__USER__
+Group=__GROUP__
+WorkingDirectory=__REPO_DIR__
+ExecStart=__PYTHON__ -m weather_inky.web --config __CONFIG_FILE__ --host 127.0.0.1 --port __PORT__ --service __DISPLAY_SERVICE__
+Restart=on-failure
+RestartSec=10
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

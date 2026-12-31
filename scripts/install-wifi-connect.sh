@@ -8,6 +8,9 @@ set -euo pipefail
 # service user can launch it without a password.
 
 RELEASE_BASE_URL="https://github.com/balena-os/wifi-connect/releases/latest/download"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+WRAPPER_SRC="${SCRIPT_DIR}/wifi-connect-wrapper.sh"
+WRAPPER_DEST="/usr/local/sbin/wifi-connect-wrapper"
 INSTALL_BIN="/usr/local/sbin/wifi-connect"
 INSTALL_UI_DIR="/usr/local/share/wifi-connect/ui"
 TARGET_USER="${SUDO_USER:-${USER}}"
@@ -147,12 +150,20 @@ else
     echo "Installed $("${WIFI_CONNECT_BIN}" --version) at ${WIFI_CONNECT_BIN}"
 fi
 
+if [[ -f "${WRAPPER_SRC}" ]]; then
+    sudo install -m 0755 -o root -g root "${WRAPPER_SRC}" "${WRAPPER_DEST}"
+    SUDOERS_TARGET="${WRAPPER_DEST}"
+    echo "Installed nginx-safe wrapper at ${WRAPPER_DEST}"
+else
+    SUDOERS_TARGET="${WIFI_CONNECT_BIN}"
+fi
+
 if [[ "${CONFIGURE_SUDOERS}" -eq 1 ]]; then
     SUDOERS_FILE="/etc/sudoers.d/wifi-connect"
     tmp_sudoers="$(mktemp /tmp/sudoers-wifi-connect.XXXXXX)"
     trap 'rm -rf "${tmp_dir:-}" "${tmp_sudoers}"' EXIT
-    printf '%s ALL=(root) NOPASSWD: %s\n' "${TARGET_USER}" "${WIFI_CONNECT_BIN}" > "${tmp_sudoers}"
+    printf '%s ALL=(root) NOPASSWD: %s\n' "${TARGET_USER}" "${SUDOERS_TARGET}" > "${tmp_sudoers}"
     sudo visudo -cf "${tmp_sudoers}" >/dev/null
     sudo install -m 0440 -o root -g root "${tmp_sudoers}" "${SUDOERS_FILE}"
-    echo "Configured passwordless sudo for ${TARGET_USER} -> ${WIFI_CONNECT_BIN} (${SUDOERS_FILE})"
+    echo "Configured passwordless sudo for ${TARGET_USER} -> ${SUDOERS_TARGET} (${SUDOERS_FILE})"
 fi

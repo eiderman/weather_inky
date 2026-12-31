@@ -10,6 +10,7 @@ PYTHON_BIN=""
 
 INSTALL_WIFI_CONNECT=""
 INSTALL_AUTO_UPDATE=""
+INSTALL_WEB_UI=""
 UPDATE_SCHEDULE="*-*-* 03:00:00"
 
 usage() {
@@ -25,6 +26,8 @@ Options:
   --without-wifi-connect   Skip balena-os/wifi-connect without prompting
   --with-auto-update       Enable scheduled git pull + restart without prompting
   --without-auto-update    Skip auto-update timer without prompting
+  --with-web-ui            Install web configuration UI (nginx portal) without prompting
+  --without-web-ui         Skip web configuration UI without prompting
   --update-schedule EXPR   systemd OnCalendar schedule (default: "${UPDATE_SCHEDULE}")
   -h, --help               Show this help message
 EOF
@@ -54,6 +57,14 @@ while [[ $# -gt 0 ]]; do
             ;;
         --without-auto-update)
             INSTALL_AUTO_UPDATE="no"
+            shift
+            ;;
+        --with-web-ui)
+            INSTALL_WEB_UI="yes"
+            shift
+            ;;
+        --without-web-ui)
+            INSTALL_WEB_UI="no"
             shift
             ;;
         --update-schedule)
@@ -102,6 +113,19 @@ if [[ -z "${INSTALL_AUTO_UPDATE}" ]]; then
     else
         INSTALL_AUTO_UPDATE="no"
         echo "Non-interactive shell: skipping auto-update prompt (pass --with-auto-update to enable)."
+    fi
+fi
+
+if [[ -z "${INSTALL_WEB_UI}" ]]; then
+    if [[ -t 0 ]]; then
+        if prompt_yes_no "Install web configuration UI (http://$(hostname -s 2>/dev/null || echo weather).local via nginx)?"; then
+            INSTALL_WEB_UI="yes"
+        else
+            INSTALL_WEB_UI="no"
+        fi
+    else
+        INSTALL_WEB_UI="no"
+        echo "Non-interactive shell: skipping web UI prompt (pass --with-web-ui to enable)."
     fi
 fi
 
@@ -166,6 +190,12 @@ if [[ "${INSTALL_AUTO_UPDATE}" == "yes" ]]; then
         --repo-dir "${REPO_DIR}" \
         --user "${TARGET_USER}" \
         --schedule "${UPDATE_SCHEDULE}"
+fi
+
+if [[ "${INSTALL_WEB_UI}" == "yes" ]]; then
+    "${SCRIPT_DIR}/install-web-ui.sh" \
+        --user "${TARGET_USER}" \
+        --python "${PYTHON_BIN}"
 fi
 
 sudo systemctl status --no-pager "${SERVICE_NAME}"

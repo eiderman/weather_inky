@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
 import logging
+import math
+import os
 from pathlib import Path
 import re
+import tempfile
 import tomllib
 from typing import Any
 
@@ -19,6 +23,54 @@ DEFAULT_CACHE_FILE = Path("~/.local/state/weather_inky/weather_cache.json")
 VALID_MODES = ("A", "B", "C")
 VALID_UNITS = ("imperial", "metric")
 VALID_ROTATIONS = (0, 90, 180, 270)
+
+CONFIG_KEYS: tuple[str, ...] = (
+    "source",
+    "poll_minutes",
+    "default_mode",
+    "units",
+    "forecast_days",
+    "smart_summer_uv",
+    "auto_return_minutes",
+    "partial_mode_switch",
+    "stale_minutes",
+    "saturation",
+    "art_color_boost",
+    "art_contrast",
+    "art_night_shadow_lift",
+    "rotation",
+    "refresh_on_start",
+    "http_timeout_seconds",
+    "state_file",
+    "cache_file",
+    "strings_file",
+)
+_OPTIONAL_PATH_KEYS = frozenset({"state_file", "cache_file", "strings_file"})
+_INT_KEYS = frozenset(
+    {
+        "poll_minutes",
+        "forecast_days",
+        "auto_return_minutes",
+        "stale_minutes",
+        "rotation",
+        "http_timeout_seconds",
+    }
+)
+_FLOAT_KEYS = frozenset(
+    {
+        "saturation",
+        "art_color_boost",
+        "art_contrast",
+        "art_night_shadow_lift",
+    }
+)
+_BOOL_KEYS = frozenset(
+    {
+        "smart_summer_uv",
+        "partial_mode_switch",
+        "refresh_on_start",
+    }
+)
 
 _GITHUB_BLOB_RE = re.compile(
     r"^https?://github\.com/(?P<owner>[^/]+)/(?P<repo>[^/]+)/blob/(?P<rest>.+)$"
@@ -160,27 +212,7 @@ def load_config(
             if value is not None:
                 merged[key] = value
 
-    allowed_keys = {
-        "source",
-        "poll_minutes",
-        "default_mode",
-        "units",
-        "forecast_days",
-        "smart_summer_uv",
-        "auto_return_minutes",
-        "partial_mode_switch",
-        "stale_minutes",
-        "saturation",
-        "art_color_boost",
-        "art_contrast",
-        "art_night_shadow_lift",
-        "rotation",
-        "refresh_on_start",
-        "http_timeout_seconds",
-        "state_file",
-        "cache_file",
-        "strings_file",
-    }
+    allowed_keys = set(CONFIG_KEYS)
     unknown = sorted(set(merged) - allowed_keys)
     if unknown:
         raise ConfigError(f"Unknown configuration key(s): {', '.join(unknown)}")
@@ -192,3 +224,165 @@ def load_config(
         return Config(**merged)
     except TypeError as exc:
         raise ConfigError(f"Invalid configuration option types: {exc}") from exc
+
+
+def default_config_values() -> dict[str, Any]:
+    """Return unexpanded default config values suitable for editing and TOML output."""
+    return {
+        "source": DEFAULT_SOURCE,
+        "poll_minutes": 15,
+        "default_mode": "A",
+        "units": "imperial",
+        "forecast_days": 6,
+        "smart_summer_uv": True,
+        "auto_return_minutes": 0,
+        "partial_mode_switch": True,
+        "stale_minutes": 75,
+        "saturation": 0.85,
+        "art_color_boost": 1.35,
+        "art_contrast": 1.12,
+        "art_night_shadow_lift": 0.15,
+        "rotation": 0,
+        "refresh_on_start": False,
+        "http_timeout_seconds": 15,
+        "state_file": "",
+        "cache_file": "",
+        "strings_file": "",
+    }
+
+
+def read_config_values(config_path: Path | None = None) -> dict[str, Any]:
+    """Read raw config values merged over defaults without expanding `~` paths."""
+    values = default_config_values()
+    if config_path is None:
+        return values
+    resolved = Path(config_path).expanduser()
+    if not resolved.is_file():
+        return values
+    try:
+        with resolved.open("rb") as fh:
+            raw = tomllib.load(fh)
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        raise ConfigError(f"Failed to parse config file {resolved}: {exc}") from exc
+
+    unknown = sorted(set(raw) - set(CONFIG_KEYS))
+    if unknown:
+        raise ConfigError(f"Unknown configuration key(s): {', '.join(unknown)}")
+
+    for key, val in raw.items():
+        if key == "rotation":
+            values[key] = _parse_rotation(val)
+        elif key in _OPTIONAL_PATH_KEYS and val is None:
+            values[key] = ""
+        else:
+            values[key] = val
+    return values
+
+
+def _validate_and_coerce_values(values: dict[str, Any]) -> dict[str, Any]:
+    unknown = sorted(set(values) - set(CONFIG_KEYS))
+    if unknown:
+        raise ConfigError(f"Unknown configuration key(s): {', '.join(unknown)}")
+
+    cleaned: dict[str, Any] = {}
+    for key in CONFIG_KEYS:
+        if key not in values:
+            continue
+        raw = values[key]
+        if key in _OPTIONAL_PATH_KEYS:
+            if raw is None or (isinstance(raw, str) and not raw.strip()):
+                continue
+            if not isinstance(raw, str):
+                raise ConfigError(f"{key} must be a string path.")
+            cleaned[key] = raw.strip()
+        elif key in _BOOL_KEYS:
+            if not isinstance(raw, bool):
+                raise ConfigError(f"{key} must be a boolean.")
+            cleaned[key] = raw
+        elif key in _INT_KEYS:
+            if key == "rotation":
+                cleaned[key] = _parse_rotation(raw)
+            else:
+                if isinstance(raw, bool) or not isinstance(raw, int):
+                    raise ConfigError(f"{key} must be an integer.")
+                cleaned[key] = raw
+        elif key in _FLOAT_KEYS:
+            if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+                raise ConfigError(f"{key} must be a number.")
+            val_f = float(raw)
+            if not math.isfinite(val_f):
+                raise ConfigError(f"{key} must be a finite number.")
+            cleaned[key] = val_f
+        elif key == "source":
+            if not isinstance(raw, str) or not raw.strip():
+                raise ConfigError("`source` must be a non-empty URL or file path.")
+            cleaned[key] = raw.strip()
+        elif key == "default_mode":
+            if not isinstance(raw, str):
+                raise ConfigError("default_mode must be a string ('A', 'B', or 'C').")
+            cleaned[key] = raw.strip().upper()
+        elif key == "units":
+            if not isinstance(raw, str):
+                raise ConfigError("units must be a string ('imperial' or 'metric').")
+            cleaned[key] = raw.strip().lower()
+
+    # Validate full semantics through Config without discarding unexpanded `~` paths.
+    Config(**cleaned)
+    return cleaned
+
+
+def _format_toml_value(val: Any) -> str:
+    if isinstance(val, bool):
+        return "true" if val else "false"
+    if isinstance(val, int):
+        return str(val)
+    if isinstance(val, float):
+        return repr(val)
+    if isinstance(val, str):
+        return json.dumps(val, ensure_ascii=False)
+    raise ConfigError(f"Unsupported TOML value type: {type(val).__name__}")
+
+
+def format_config_toml(values: dict[str, Any]) -> str:
+    """Validate and serialize config values to a clean TOML string."""
+    return _format_cleaned_toml(_validate_and_coerce_values(values))
+
+
+def _format_cleaned_toml(cleaned: dict[str, Any]) -> str:
+    lines = [
+        "# weather_inky configuration",
+        "# Managed via weather_inky.web (or edit directly and restart weather-inky.service).",
+        "",
+    ]
+    for key in CONFIG_KEYS:
+        if key in cleaned:
+            lines.append(f"{key} = {_format_toml_value(cleaned[key])}")
+    return "\n".join(lines) + "\n"
+
+
+def write_config_toml(config_path: Path, values: dict[str, Any]) -> Config:
+    """Validate and atomically write config values to `config_path`."""
+    cleaned = _validate_and_coerce_values(values)
+    validated = Config(**cleaned)
+    payload = _format_cleaned_toml(cleaned)
+    resolved = Path(config_path).expanduser()
+    resolved.parent.mkdir(parents=True, exist_ok=True)
+
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=f".{resolved.name}.",
+        suffix=".tmp",
+        dir=resolved.parent,
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(payload)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_name, resolved)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+    return validated

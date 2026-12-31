@@ -35,6 +35,8 @@ Active alerts highlight both the `26px` top banner and the matching hours on the
 
 ## Running on Raspberry Pi
 
+For a fresh Raspberry Pi OS Lite install (including `git`/`curl`, `raspi-config`, `dtoverlay=spi0-0cs`, unattended upgrades, and Pimoroni's installer), see the [Raspberry Pi Setup Guide](docs/raspberry_pi_setup.md).
+
 ### Prerequisites
 - Raspberry Pi with an Inky Impression 7.3" Spectra 6 and Pimoroni's virtualenv at `~/.virtualenvs/pimoroni/` (`inky`, `gpiod`, `gpiodevice`, `pillow`; Python 3.11+).
 - User membership in `gpio`, `spi`, and `i2c` for interactive runs (`systemd` grants these via `SupplementaryGroups=gpio spi i2c`).
@@ -99,7 +101,15 @@ cd ~/weather_inky
 cd ~/weather_inky
 ./scripts/install-service.sh
 ```
-Creates `~/.config/weather_inky/config.toml` if missing, renders `/etc/systemd/system/weather-inky.service` for the current user and checkout path, and enables + starts the service. In an interactive shell it also prompts whether to install `balena-os/wifi-connect` (Button D 3-second hold Wi-Fi setup) and whether to enable daily automatic `git pull` + restart updates (`weather-inky-auto-update.timer`). Non-interactive installs skip both unless `--with-wifi-connect` or `--with-auto-update` is passed.
+Creates `~/.config/weather_inky/config.toml` if missing, renders `/etc/systemd/system/weather-inky.service` for the current user and checkout path, and enables + starts the service. In an interactive shell it also prompts whether to install `balena-os/wifi-connect` (Button D 3-second hold Wi-Fi setup), whether to enable daily automatic `git pull` + restart updates (`weather-inky-auto-update.timer`), and whether to install the web configuration UI (`http://<hostname>.local/` via `nginx`). Non-interactive installs skip all three unless `--with-wifi-connect`, `--with-auto-update`, or `--with-web-ui` is passed.
+
+### 5. Web Configuration UI (Optional)
+
+Run `./scripts/install-web-ui.sh` (or pass `--with-web-ui` to `install-service.sh`) to install a lightweight, LAN-only configuration UI (`weather-inky-web.service` on `127.0.0.1:8081`) behind a shared `nginx` portal on port 80 (`http://weather.local/`):
+- Edits `~/.config/weather_inky/config.toml` atomically, validates via `load_config()`, and restarts `weather-inky.service`.
+- Shows display/snapshot status and a live PNG preview (Modes A/B/C with optional Spectra 6 dither simulation).
+- Uses drop-ins under `/etc/nginx/weather-portal.d/*.conf` + `/usr/local/sbin/update-weather-portal-index` so a separate service like `weather-feed` can register its own path (e.g. `/feed/`). With one app registered, `/` redirects straight to `/inky/`; with two or more, `/` becomes a landing page linking all of them.
+- When `wifi-connect` is installed via `./scripts/install-wifi-connect.sh`, it runs through `/usr/local/sbin/wifi-connect-wrapper`, which pauses `nginx` while port 80 is needed for the captive portal and restarts it on exit.
 
 Day-to-day commands:
 ```bash

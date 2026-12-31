@@ -6,7 +6,15 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from weather_inky.config import Config, ConfigError, is_url, load_config, normalize_source
+from weather_inky.config import (
+    Config,
+    ConfigError,
+    is_url,
+    load_config,
+    normalize_source,
+    read_config_values,
+    write_config_toml,
+)
 from weather_inky.i18n import load_strings
 
 
@@ -88,6 +96,49 @@ class ConfigTests(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             load_strings(Path("/nonexistent/strings.toml"))
+
+    def test_write_config_toml_round_trip_and_invalid_leaves_file_intact(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg_path = Path(tmp) / "config.toml"
+            payload = {
+                "source": "~/weather-feed-data/weather.json",
+                "poll_minutes": 10,
+                "default_mode": "b",
+                "units": "metric",
+                "forecast_days": 7,
+                "smart_summer_uv": False,
+                "saturation": 0.9,
+                "rotation": 180,
+                "strings_file": "",
+            }
+            cfg = write_config_toml(cfg_path, payload)
+            self.assertEqual(cfg.default_mode, "B")
+            self.assertEqual(cfg.units, "metric")
+            self.assertEqual(cfg.rotation, 180)
+            self.assertIsNone(cfg.strings_file)
+
+            # Raw `~` path is preserved for readability and re-editing.
+            raw_values = read_config_values(cfg_path)
+            self.assertEqual(raw_values["source"], "~/weather-feed-data/weather.json")
+            self.assertEqual(raw_values["poll_minutes"], 10)
+            self.assertEqual(raw_values["smart_summer_uv"], False)
+            self.assertEqual(raw_values["strings_file"], "")
+
+            reloaded = load_config(cfg_path)
+            self.assertEqual(reloaded.forecast_days, 7)
+            self.assertEqual(reloaded.saturation, 0.9)
+
+            before = cfg_path.read_text(encoding="utf-8")
+            for bad in (
+                {"source": "   "},
+                {"poll_minutes": True},
+                {"saturation": float("inf")},
+                {"unknown_key": 123},
+                {"forecast_days": 3},
+            ):
+                with self.assertRaises(ConfigError):
+                    write_config_toml(cfg_path, bad)
+            self.assertEqual(cfg_path.read_text(encoding="utf-8"), before)
 
 
 if __name__ == "__main__":

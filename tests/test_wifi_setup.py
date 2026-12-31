@@ -20,13 +20,14 @@ from weather_inky.wifi_setup import (
 
 class WifiSetupTests(unittest.TestCase):
     def test_find_wifi_connect_prefers_path_and_checks_candidates(self) -> None:
-        with mock.patch("weather_inky.wifi_setup.shutil.which", return_value="/opt/bin/wifi-connect"):
-            self.assertEqual(find_wifi_connect(), "/opt/bin/wifi-connect")
+        with mock.patch("weather_inky.wifi_setup.Path.is_file", return_value=False):
+            with mock.patch("weather_inky.wifi_setup.shutil.which", return_value="/opt/bin/wifi-connect"):
+                self.assertEqual(find_wifi_connect(), "/opt/bin/wifi-connect")
 
-        with mock.patch("weather_inky.wifi_setup.shutil.which", return_value=None):
-            with mock.patch("weather_inky.wifi_setup.Path.is_file", return_value=False):
+            with mock.patch("weather_inky.wifi_setup.shutil.which", return_value=None):
                 self.assertIsNone(find_wifi_connect())
 
+        with mock.patch("weather_inky.wifi_setup.shutil.which", return_value=None):
             with tempfile.TemporaryDirectory() as tmp:
                 fake_bin = Path(tmp) / "wifi-connect"
                 fake_bin.write_text("#!/bin/sh\n", encoding="utf-8")
@@ -34,7 +35,19 @@ class WifiSetupTests(unittest.TestCase):
                 with mock.patch(
                     "weather_inky.wifi_setup.WIFI_CONNECT_BIN_CANDIDATES", (str(fake_bin),)
                 ):
-                    self.assertEqual(find_wifi_connect(), str(fake_bin))
+                    original_is_file = Path.is_file
+
+                    def _fake_is_file(self_path: Path) -> bool:
+                        if str(self_path) == "/usr/local/sbin/wifi-connect-wrapper":
+                            return False
+                        return original_is_file(self_path)
+
+                    with mock.patch.object(Path, "is_file", _fake_is_file):
+                        self.assertEqual(find_wifi_connect(), str(fake_bin))
+
+        with mock.patch("weather_inky.wifi_setup.Path.is_file", return_value=True):
+            with mock.patch("weather_inky.wifi_setup.os.access", return_value=True):
+                self.assertEqual(find_wifi_connect(), "/usr/local/sbin/wifi-connect-wrapper")
 
     def test_credentials_generation_respects_wifi_limits(self) -> None:
         pw = generate_passphrase()
@@ -217,6 +230,83 @@ class AutoUpdateScriptTests(unittest.TestCase):
                 text=True,
             )
             self.assertEqual(res.returncode, 2)
+
+
+class WifiConnectWrapperTests(unittest.TestCase):
+    def _wrapper_path(self) -> Path:
+        return Path(__file__).resolve().parent.parent / "scripts" / "wifi-connect-wrapper.sh"
+
+    def _run_wrapper(self, *, nginx_active: bool, exit_code: int) -> tuple[int, list[str]]:
+        wrapper = self._wrapper_path()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            log_file = root / "events.log"
+            fake_bin_dir = root / "bin"
+            fake_bin_dir.mkdir()
+
+            fake_systemctl = fake_bin_dir / "systemctl"
+            fake_systemctl.write_text(
+                "#!/usr/bin/env bash\n"
+                f'echo "systemctl $*" >> "{log_file}"\n'
+                'if [[ "$1" == "is-active" ]]; then\n'
+                f'  exit {0 if nginx_active else 3}\n'
+                "fi\n"
+                "exit 0\n",
+                encoding="utf-8",
+            )
+            fake_systemctl.chmod(0o755)
+
+            fake_wifi = root / "wifi-connect"
+            fake_wifi.write_text(
+                "#!/usr/bin/env bash\n"
+                f'echo "wifi-connect $*" >> "{log_file}"\n'
+                f"exit {exit_code}\n",
+                encoding="utf-8",
+            )
+            fake_wifi.chmod(0o755)
+
+            env = {"PATH": f"{fake_bin_dir}:/usr/bin:/bin"}
+            cmd = (
+                f'source "{wrapper}"; '
+                f'find_real_wifi_connect() {{ echo "{fake_wifi}"; }}; '
+                "main --portal-ssid Test"
+            )
+            res = subprocess.run(
+                ["bash", "-c", cmd],
+                capture_output=True,
+                text=True,
+                env=env,
+            )
+            events = log_file.read_text(encoding="utf-8").splitlines() if log_file.exists() else []
+            return res.returncode, events
+
+    def test_pauses_and_restores_nginx_on_success_and_error(self) -> None:
+        rc, events = self._run_wrapper(nginx_active=True, exit_code=0)
+        self.assertEqual(rc, 0)
+        self.assertEqual(
+            events,
+            [
+                "systemctl is-active --quiet nginx",
+                "systemctl stop nginx",
+                "wifi-connect --portal-ssid Test",
+                "systemctl start nginx",
+            ],
+        )
+
+        rc_err, events_err = self._run_wrapper(nginx_active=True, exit_code=7)
+        self.assertEqual(rc_err, 7)
+        self.assertEqual(events_err[-1], "systemctl start nginx")
+
+    def test_skips_nginx_when_inactive(self) -> None:
+        rc, events = self._run_wrapper(nginx_active=False, exit_code=0)
+        self.assertEqual(rc, 0)
+        self.assertEqual(
+            events,
+            [
+                "systemctl is-active --quiet nginx",
+                "wifi-connect --portal-ssid Test",
+            ],
+        )
 
 
 if __name__ == "__main__":

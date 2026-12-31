@@ -21,6 +21,7 @@ from PIL import Image, ImageDraw, ImageFont
 logger = logging.getLogger(__name__)
 
 WIFI_CONNECT_BIN_CANDIDATES = (
+    "/usr/local/sbin/wifi-connect-wrapper",
     "/usr/local/sbin/wifi-connect",
     "/usr/sbin/wifi-connect",
     "/usr/bin/wifi-connect",
@@ -53,7 +54,13 @@ class WifiSetupCredentials:
 
 
 def find_wifi_connect() -> str | None:
-    """Return the path to the `wifi-connect` binary, or None if not installed."""
+    """Return the path to the `wifi-connect` wrapper or binary, or None if not installed."""
+    wrapper = Path("/usr/local/sbin/wifi-connect-wrapper")
+    if wrapper.is_file() and os.access(wrapper, os.X_OK):
+        return str(wrapper)
+    found = shutil.which("wifi-connect-wrapper")
+    if found:
+        return found
     found = shutil.which("wifi-connect")
     if found:
         return found
